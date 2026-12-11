@@ -608,11 +608,11 @@ export async function renderReleaseSlide(
   measureAndDrawRichSwitzer(
     ctx,
     draft.releaseLead,
-    76,
-    footerY - 48,
-    IG_WIDTH - 152,
-    40,
-    52,
+    74,
+    footerY - 46,
+    IG_WIDTH - 140,
+    48,
+    58,
     5
   );
 }
@@ -634,19 +634,19 @@ export function drawReelsHookOverlay(
   const boxW = 810;
   const boxY = 1254;
   const boxH = 164;
-  const padX = 28;
+  const padX = 26;
 
   ctx.save();
 
-  let fontSize = 40;
-  let lineH = 48;
+  let fontSize = 52;
+  let lineH = 61;
   let lines: string[] = [];
-  for (const size of [40, 36, 32]) {
+  for (const size of [52, 46, 40]) {
     fontSize = size;
-    lineH = Math.round(size * 1.2);
+    lineH = Math.round(size * 1.18);
     ctx.font = `700 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
     lines = wrapTextLines(ctx, hookText, boxW - padX * 2, 3);
-    if (lines.length * lineH <= boxH - 36) break;
+    if (lines.length * lineH <= boxH - 28) break;
   }
 
   ctx.fillStyle = "#0C0F0A";
