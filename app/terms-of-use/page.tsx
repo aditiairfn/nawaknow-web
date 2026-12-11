@@ -73,15 +73,12 @@ export default function TermsOfUsePage() {
 
             <section className="space-y-2">
               <h2 className="font-heading text-xl font-semibold text-foreground">
-                3. Pengutipan Berita, Agregasi RSS &amp; Atribusi Sumber
+                3. Pengutipan Berita &amp; Atribusi Sumber
               </h2>
               <p>
-                Sebagian konten pada situs ini—termasuk rubrik{" "}
-                <strong className="text-foreground">Music Wire (RSS)</strong>{" "}
-                serta rangkuman berita musik—merupakan pelaporan peristiwa
-                aktual, rangkuman kuratorial, dan/atau tautan rujukan yang
-                mengacu pada publikasi media musik eksternal maupun siaran pers
-                resmi.
+                Sebagian konten pada situs ini merupakan pelaporan peristiwa
+                aktual dan rangkuman kuratorial yang mengacu pada publikasi
+                media musik maupun siaran pers resmi.
               </p>
               <p>
                 Praktik pengutipan dan pelaporan berita tersebut dijalankan
