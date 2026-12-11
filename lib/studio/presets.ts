@@ -174,19 +174,48 @@ export function formatReleaseLead(rawLead: string): string {
   let text = rawLead.replace(/\s+/g, " ").trim();
   if (!text) return "";
 
-  // Convert straight or single quotes around song/album titles to curly double quotes + italic (*“...”*)
-  text = text.replace(/[“"]([^"”]+)[”"]/g, "*“$1”*");
-  text = text.replace(/‘([^’]+)’/g, "*“$1”*");
+  // Convert straight/curly double or single quotes around song/album titles to *“...”*
+  text = text.replace(/[“"]([^"”]{2,80})[”"]/g, "*“$1”*");
+  text = text.replace(/‘([^’]{2,80})’/g, "*“$1”*");
+  text = text.replace(/(^|\s)'([^'\n]{2,60})'(?=[\s.,!?]|$)/g, "$1*“$2”*");
 
-  // Bold leading artist name before common release verbs
+  // Bold leading artist name (1-3 capitalized words, or before common verbs)
   if (!text.startsWith("**")) {
-    text = text.replace(
-      /^([A-Z][\w.&'’\-\s]{1,38}?)\s+(rilis|merilis|lepas|melepas|hadirkan|menghadirkan|perkenalkan|memperkenalkan|luncurkan|meluncurkan|drops|releases|shares|unveils)\b/i,
+    const withVerb = text.replace(
+      /^([A-Z][\w.&'’\-\s]{1,38}?)\s+(rilis|merilis|lepas|melepas|hadirkan|menghadirkan|perkenalkan|memperkenalkan|luncurkan|meluncurkan|kembali|resmi|baru|drops|releases|shares|unveils)\b/i,
       "**$1** $2"
     );
+    if (withVerb !== text) {
+      text = withVerb;
+    } else {
+      text = text.replace(
+        /^([A-Z][\w.&'’\-]+(?:\s+[A-Z][\w.&'’\-]+){0,2})\s+/,
+        "**$1** "
+      );
+    }
   }
 
-  return text.length > 235 ? `${text.slice(0, 232)}...` : text;
+  // Keep within ~205 chars without cutting off mid-sentence
+  if (text.length > 205) {
+    const sentences = text.split(/(?<=[.!?])\s+/);
+    let result = "";
+    for (const s of sentences) {
+      const candidate = result ? `${result} ${s}` : s;
+      if (candidate.length <= 215) {
+        result = candidate;
+      } else {
+        break;
+      }
+    }
+    if (result.length >= 60) {
+      return result;
+    }
+    const cut = text.slice(0, 202);
+    const lastSpace = cut.lastIndexOf(" ");
+    return `${(lastSpace > 120 ? cut.slice(0, lastSpace) : cut).trim()}...`;
+  }
+
+  return text;
 }
 
 export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {

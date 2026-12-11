@@ -288,7 +288,7 @@ function tokenizeRichWords(input: string): RichWord[] {
 
 function getSwitzerFont(word: RichWord, fontSize: number): string {
   const style = word.italic ? "italic" : "normal";
-  const weight = word.bold ? "700" : "400";
+  const weight = word.bold ? "700" : "500";
   return `${style} ${weight} ${fontSize}px "NawaSwitzer", system-ui, sans-serif`;
 }
 
@@ -298,18 +298,23 @@ function measureAndDrawRichSwitzer(
   x: number,
   bottomBaselineY: number,
   maxWidth: number,
-  fontSize = 40,
-  lineHeight = 52,
-  maxLines = 5
+  fontSize = 46,
+  lineHeight = 56,
+  maxLines = 4
 ) {
   const words = tokenizeRichWords(text);
   if (words.length === 0) return;
+
+  ctx.save();
+  if ("letterSpacing" in ctx) {
+    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = "-1px";
+  }
 
   const lines: RichWord[][] = [];
   let currentLine: RichWord[] = [];
   let currentWidth = 0;
 
-  ctx.font = `400 ${fontSize}px "NawaSwitzer", system-ui, sans-serif`;
+  ctx.font = `500 ${fontSize}px "NawaSwitzer", system-ui, sans-serif`;
   const spaceWidth = ctx.measureText(" ").width;
 
   for (const word of words) {
@@ -336,7 +341,6 @@ function measureAndDrawRichSwitzer(
 
   const startY = bottomBaselineY - lines.length * lineHeight;
 
-  ctx.save();
   ctx.fillStyle = "#F7FFF7";
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
@@ -587,12 +591,6 @@ export async function renderReleaseSlide(
 
   const footerH = 186;
   const footerY = IG_HEIGHT - footerH;
-  const bottomGrad = ctx.createLinearGradient(0, footerY - 380, 0, footerY);
-  bottomGrad.addColorStop(0, "rgba(12, 15, 10, 0)");
-  bottomGrad.addColorStop(0.55, "rgba(12, 15, 10, 0.45)");
-  bottomGrad.addColorStop(1, "rgba(12, 15, 10, 0.78)");
-  ctx.fillStyle = bottomGrad;
-  ctx.fillRect(0, footerY - 380, IG_WIDTH, 380);
 
   if (weeklyTemplate) {
     if (palette.primaryBg.toUpperCase() === "#74121D") {
@@ -609,11 +607,11 @@ export async function renderReleaseSlide(
     ctx,
     draft.releaseLead,
     74,
-    footerY - 46,
+    footerY - 38,
     IG_WIDTH - 140,
-    48,
-    58,
-    5
+    46,
+    56,
+    4
   );
 }
 
