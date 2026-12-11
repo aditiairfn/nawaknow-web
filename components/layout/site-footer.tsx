@@ -31,10 +31,10 @@ const legalLinks = [
 export function SiteFooter() {
   return (
     <footer className="mt-auto border-t-2 border-primary bg-card/60">
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:py-14">
-        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:py-12">
+        <div className="grid gap-8 lg:grid-cols-12 lg:gap-10">
           {/* Brand Column */}
-          <div className="space-y-5 lg:col-span-5">
+          <div className="space-y-4 lg:col-span-5">
             <Link
               href="/"
               className="inline-block transition-opacity hover:opacity-90"
@@ -46,91 +46,91 @@ export function SiteFooter() {
                 width={264}
                 height={28}
                 style={{ width: "auto" }}
-                className="h-7 object-contain"
+                className="h-6 object-contain sm:h-7"
               />
             </Link>
-            <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+            <p className="max-w-md text-xs leading-relaxed text-muted-foreground sm:text-sm">
               Nawaknow, under the umbrella of{" "}
               <span className="font-medium text-foreground">
                 PT. Danawa Dalu Kreasi
               </span>
-              , is an online music media platform dedicated to the promotion and
-              development of Indonesian musicians—introducing musical works and
-              supporting the growth of the local music industry.
+              , is an independent Indonesian music &amp; culture media platform
+              supporting local musicians and live stages.
             </p>
-            <div className="flex flex-wrap gap-2.5 pt-1">
+            <div className="flex flex-wrap gap-2 pt-0.5">
               <a
                 href="https://www.instagram.com/nawaknow/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
               >
-                Instagram @nawaknow
-                <ArrowUpRight className="size-3.5" aria-hidden />
+                IG @nawaknow
+                <ArrowUpRight className="size-3" aria-hidden />
               </a>
               <a
                 href="https://www.tiktok.com/@nawaknow"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
               >
                 TikTok @nawaknow
-                <ArrowUpRight className="size-3.5" aria-hidden />
+                <ArrowUpRight className="size-3" aria-hidden />
               </a>
               <a
                 href="mailto:nawaknow.id@gmail.com"
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
               >
-                <Mail className="size-3.5" aria-hidden />
-                nawaknow.id@gmail.com
+                <Mail className="size-3" aria-hidden />
+                Email
               </a>
             </div>
           </div>
 
-          {/* Programs Column */}
-          <div className="space-y-3 lg:col-span-3">
-            <h2 className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
-              Programs
-            </h2>
-            <ul className="space-y-2.5 text-sm text-muted-foreground">
-              {programLinks.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="transition-colors hover:text-primary"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          {/* Programs & Nawaknow: 2-column grid on mobile, separate columns on desktop */}
+          <div className="grid grid-cols-2 gap-6 lg:contents">
+            <div className="space-y-2.5 lg:col-span-3">
+              <h2 className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
+                Programs
+              </h2>
+              <ul className="space-y-2 text-xs text-muted-foreground sm:text-sm">
+                {programLinks.map((link) => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      className="transition-colors hover:text-primary"
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-2.5 lg:col-span-2">
+              <h2 className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
+                Nawaknow
+              </h2>
+              <ul className="space-y-2 text-xs text-muted-foreground sm:text-sm">
+                {companyLinks.map((link) => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      className="transition-colors hover:text-primary"
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
 
-          {/* Company & Partnership Column */}
-          <div className="space-y-3 lg:col-span-2">
-            <h2 className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
-              Nawaknow
-            </h2>
-            <ul className="space-y-2.5 text-sm text-muted-foreground">
-              {companyLinks.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="transition-colors hover:text-primary"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Legal Column */}
-          <div className="space-y-3 lg:col-span-2">
+          {/* Legal Column: inline wrap on mobile, column on desktop */}
+          <div className="space-y-2.5 lg:col-span-2">
             <h2 className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
               Legal
             </h2>
-            <ul className="space-y-2.5 text-sm text-muted-foreground">
+            <ul className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground lg:block lg:space-y-2 lg:text-sm">
               {legalLinks.map((link) => (
                 <li key={link.href}>
                   <Link
@@ -145,15 +145,14 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <Separator className="my-8" />
+        <Separator className="my-6 sm:my-8" />
 
-        <div className="flex flex-col items-center justify-between gap-3 text-center text-xs text-muted-foreground sm:flex-row sm:text-left">
+        <div className="flex flex-col items-center justify-between gap-2 text-center text-xs text-muted-foreground sm:flex-row sm:text-left">
           <p>
             © {new Date().getFullYear()} Nawaknow Media — PT. Danawa Dalu Kreasi.
-            All rights reserved.
           </p>
           <p className="font-medium uppercase tracking-wider text-muted-foreground/80">
-            Indonesia Independent Music &amp; Culture Media
+            Independent Music &amp; Culture Media
           </p>
         </div>
       </div>
