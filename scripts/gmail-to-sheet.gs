@@ -449,11 +449,22 @@ function parseRewriteJson_(text) {
     .replace(/^```\s*/i, "")
     .replace(/```$/i, "")
     .trim();
-  const parsed = JSON.parse(cleaned);
-  return parsed && parsed.title && parsed.body ? parsed : null;
+  try {
+    const parsed = JSON.parse(cleaned);
+    if (parsed && parsed.title && parsed.body) return parsed;
+  } catch (e) {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        const parsed = JSON.parse(match[0]);
+        if (parsed && parsed.title && parsed.body) return parsed;
+      } catch (e2) {}
+    }
+  }
+  return null;
 }
 
-function rewriteNewsWithClario_(prompt) {
+function rewriteNewsWithClario_(prompt, diagOut) {
   const props = PropertiesService.getScriptProperties();
   const clarioKey = props.getProperty("CLARIO_API_KEY");
   if (!clarioKey) return null;
@@ -461,7 +472,7 @@ function rewriteNewsWithClario_(prompt) {
   const customModel = (props.getProperty("CLARIO_MODEL") || "").trim();
   const models = customModel
     ? [customModel]
-    : ["google/gemini-3.6-flash", "google/gemini-2.5-flash"];
+    : ["google/gemini-3.6-flash", "google/gemini-2.5-flash", "gemini-2.5-flash", "gpt-4o-mini"];
 
   for (let i = 0; i < models.length; i++) {
     try {
@@ -474,12 +485,13 @@ function rewriteNewsWithClario_(prompt) {
           model: models[i],
           messages: [{ role: "user", content: prompt }],
           temperature: 0.4,
-          response_format: { type: "json_object" },
         }),
       });
       const code = res.getResponseCode();
       if (code !== 200) {
-        Logger.log("ClarioHub " + models[i] + " HTTP " + code + ": " + res.getContentText().slice(0, 300));
+        const msg = "ClarioHub " + models[i] + " HTTP " + code + ": " + res.getContentText().slice(0, 200);
+        Logger.log(msg);
+        if (diagOut) diagOut.push(msg);
         continue;
       }
       const data = JSON.parse(res.getContentText() || "{}");
@@ -490,22 +502,29 @@ function rewriteNewsWithClario_(prompt) {
         data.choices[0].message.content;
       const parsed = parseRewriteJson_(content);
       if (parsed) return parsed;
+      const parseMsg = "ClarioHub " + models[i] + " JSON invalid: " + String(content || "").slice(0, 150);
+      Logger.log(parseMsg);
+      if (diagOut) diagOut.push(parseMsg);
     } catch (e) {
-      Logger.log("ClarioHub " + models[i] + " error: " + e);
+      const errMsg = "ClarioHub " + models[i] + " error: " + e;
+      Logger.log(errMsg);
+      if (diagOut) diagOut.push(errMsg);
     }
   }
   return null;
 }
 
-function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName) {
+function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName, diagOut) {
   const prompt = buildRewritePrompt_(rawTitle, rawBody, sourceName);
 
-  const clarioRes = rewriteNewsWithClario_(prompt);
+  const clarioRes = rewriteNewsWithClario_(prompt, diagOut);
   if (clarioRes) return clarioRes;
 
   const apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
   if (!apiKey) {
-    Logger.log("CLARIO_API_KEY dan GEMINI_API_KEY belum diisi di Script Properties Apps Script.");
+    const noKeyMsg = "CLARIO_API_KEY / GEMINI_API_KEY kosong di Script Properties.";
+    Logger.log(noKeyMsg);
+    if (diagOut) diagOut.push(noKeyMsg);
     return null;
   }
 
@@ -529,7 +548,9 @@ function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName) {
       });
       const code = res.getResponseCode();
       if (code !== 200) {
-        Logger.log("Gemini " + models[i] + " HTTP " + code + ": " + res.getContentText().slice(0, 300));
+        const msg = "Gemini " + models[i] + " HTTP " + code + ": " + res.getContentText().slice(0, 200);
+        Logger.log(msg);
+        if (diagOut) diagOut.push(msg);
         continue;
       }
       const data = JSON.parse(res.getContentText() || "{}");
@@ -542,19 +563,50 @@ function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName) {
       const parsed = parseRewriteJson_(part && part.text);
       if (parsed) return parsed;
     } catch (e) {
-      Logger.log("Gemini " + models[i] + " error: " + e);
+      const errMsg = "Gemini " + models[i] + " error: " + e;
+      Logger.log(errMsg);
+      if (diagOut) diagOut.push(errMsg);
     }
   }
   return null;
 }
 
 function testGeminiKey() {
+  const props = PropertiesService.getScriptProperties();
+  const keys = props.getKeys();
+  const clarioKey = props.getProperty("CLARIO_API_KEY");
+  const geminiKey = props.getProperty("GEMINI_API_KEY");
+  const diag = [
+    "Keys terdaftar: [" + keys.join(", ") + "]",
+    "CLARIO_API_KEY: " + (clarioKey ? "ADA (" + clarioKey.trim().length + " char)" : "TIDAK ADA"),
+    "GEMINI_API_KEY: " + (geminiKey ? "ADA (" + geminiKey.trim().length + " char)" : "TIDAK ADA"),
+  ];
+
+  if (clarioKey) {
+    try {
+      const mRes = UrlFetchApp.fetch("https://clariohub.id/v1/models", {
+        headers: { Authorization: "Bearer " + clarioKey.trim() },
+        muteHttpExceptions: true,
+      });
+      if (mRes.getResponseCode() === 200) {
+        const mJson = JSON.parse(mRes.getContentText() || "{}");
+        const ids = (mJson.data || []).map((m) => m.id).slice(0, 20);
+        diag.push("Model ClarioHub: " + ids.join(", "));
+      } else {
+        diag.push("ClarioHub /models HTTP " + mRes.getResponseCode() + ": " + mRes.getContentText().slice(0, 150));
+      }
+    } catch (e) {
+      diag.push("ClarioHub /models error: " + e);
+    }
+  }
+
   const res = rewriteNewsWithGemini_(
     "Mogwai Announce New Compilation Happy Tears",
     "Scottish post-rock veterans Mogwai have announced a career-spanning compilation called Happy Tears, featuring a collaboration with Iggy Pop.",
-    "Stereogum"
+    "Stereogum",
+    diag
   );
-  Logger.log(res ? "OK: " + JSON.stringify(res) : "GAGAL: cek log di atas (pastikan CLARIO_API_KEY atau GEMINI_API_KEY ada di Script Properties).");
+  Logger.log((res ? "OK: " + JSON.stringify(res) : "GAGAL") + " | DIAG: " + diag.join(" || "));
 }
 
 function syncLocalRssToDrafts() {
