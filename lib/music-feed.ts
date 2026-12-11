@@ -584,11 +584,11 @@ function mapSheetRowsByHeader(
 }
 
 const RELEASE_TITLE_PATTERN =
-  /\b(single|album|ep|mini\s+album|lagu\s+baru|rilis|music\s+video|video\s+musik|mv|debut|track|remix)\b/i;
+  /\b(single|singel|album|ep\b|mini\s+album|lagu\s+baru|rilis|merilis|music\s+video|video\s+musik|video\s+klip|mv\b|debut|track|remix)\b/i;
 const STAGE_TITLE_PATTERN =
-  /\b(konser|gigs?|festival|fest|tur\b|tour\b|showcase|lineup|line-up|tiket|ticket|panggung|jadwal\s+manggung|live\s+in)\b/i;
+  /\b(konser|gigs?|festival|fest\b|tur\b|tour\b|showcase|lineup|line-up|tiket|ticket|panggung|jadwal\s+manggung|live\s+in)\b/i;
 const NEWS_TITLE_PATTERN =
-  /\b(meninggal|wafat|tutup\s+usia|berpulang|duka|died|dies|passed\s+away|obituary|mengenang|penghargaan|award|grammy|bubar|hiatus|gugatan|sengketa)\b/i;
+  /\b(meninggal|wafat|tutup\s+usia|berpulang|duka|belasungkawa|died|dies|death|passed\s+away|obituary|tribute|mengenang|penghargaan|award|awards|grammy|ami\s+awards|nominasi|pemenang|rekor|hall\s+of\s+fame|anniversary|dokumenter|documentary|memoar|memoir|bubar|hiatus|hengkang|keluar\s+dari|dipecat|gugatan|digugat|tuntutan|sengketa|hak\s+cipta|royalti|copyright|lawsuit|sued|ditangkap|arrested|penjara|sidang|skandal|kontroversi|boikot|klarifikasi|buka\s+suara|tanggapi|kritik|wawancara|interview|viral|akuisisi|katalog\s+musik|sakit|dirawat|kecelakaan|menikah|cerai)\b/i;
 
 function normalizeFeedCategory(
   rawCategory: string,

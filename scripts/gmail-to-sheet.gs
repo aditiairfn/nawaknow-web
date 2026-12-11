@@ -55,15 +55,15 @@ function detectCategory_(title, body, fallback) {
   const leadText = String(body || "").slice(0, 350).toLowerCase();
 
   const newsPriorityPattern =
-    /\b(meninggal|wafat|tutup\s+usia|berpulang|duka|died|dies|passed\s+away|obituary|mengenang|penghargaan|award|grammy|bubar|hiatus|gugatan|sengketa|wawancara|interview)\b/i;
+    /\b(meninggal|wafat|tutup\s+usia|berpulang|duka|belasungkawa|died|dies|death|passed\s+away|obituary|tribute|mengenang|penghargaan|award|awards|grammy|ami\s+awards|nominasi|pemenang|rekor|hall\s+of\s+fame|anniversary|dokumenter|documentary|memoar|memoir|bubar|hiatus|hengkang|keluar\s+dari|dipecat|gugatan|digugat|tuntutan|sengketa|hak\s+cipta|royalti|copyright|lawsuit|sued|ditangkap|arrested|penjara|sidang|skandal|kontroversi|boikot|klarifikasi|buka\s+suara|tanggapi|kritik|wawancara|interview|viral|akuisisi|katalog\s+musik|sakit|dirawat|kecelakaan|menikah|cerai)\b/i;
   if (newsPriorityPattern.test(titleText)) {
     return "NawaKNOW News";
   }
 
   const releasePattern =
-    /\b(rilis|merilis|single|singel|album|ep|mini\s+album|lagu\s+baru|debut|meluncurkan|video\s+klip|musik\s+video|music\s+video|mv|track|remix)\b/i;
+    /\b(rilis|merilis|single|singel|album|ep\b|mini\s+album|lagu\s+baru|debut|meluncurkan|video\s+klip|musik\s+video|music\s+video|mv\b|track|remix)\b/i;
   const stagePattern =
-    /\b(konser|panggung|gelaran|pertunjukan|festival|fest|gigs?|tour|tur|showcase|tiket|ticket|lineup|line-up|penutupan|jadwal\s+manggung|live\s+in)\b/i;
+    /\b(konser|panggung|gelaran|pertunjukan|festival|fest\b|gigs?|tour|tur|showcase|tiket|ticket|lineup|line-up|penutupan|jadwal\s+manggung|live\s+in)\b/i;
 
   if (stagePattern.test(titleText)) {
     return "Pendar Panggung Lokal";
