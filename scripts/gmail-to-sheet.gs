@@ -32,6 +32,7 @@ function onOpen() {
     .addItem("Terbitkan Draft (Status = PUBLISH)", "publishApprovedDrafts")
     .addSeparator()
     .addItem("Sinkronkan Email PR Sekarang", "syncPressReleasesFromGmail")
+    .addItem("Bersihkan Berita Pendek (< 900 Karakter)", "cleanShortDrafts")
     .addItem("Siapkan Tab Iklan (Ads)", "setupAdsSheet_")
     .addToUi();
 }
@@ -388,7 +389,7 @@ function passesEditorialFilter_(rawTitle, rawCleanBody, isoDate) {
   const bodyText = String(rawCleanBody || "").trim();
   const leadLower = bodyText.slice(0, 600).toLowerCase();
 
-  if (bodyText.length < 450) return false;
+  if (bodyText.length < 900) return false;
 
   const publishedMs = new Date(isoDate).getTime();
   if (!isNaN(publishedMs) && Date.now() - publishedMs > 14 * 24 * 60 * 60 * 1000) {
@@ -462,6 +463,27 @@ function syncLocalRssToDrafts() {
             "";
           let cleanBody = stripHtmlToParagraphs(rawHtml).slice(0, 4000);
           let title = rawTitle;
+          let cachedPageHtml = "";
+
+          if (cleanBody.length < 1200) {
+            try {
+              const pageRes = UrlFetchApp.fetch(link, { muteHttpExceptions: true, followRedirects: true });
+              if (pageRes.getResponseCode() === 200) {
+                cachedPageHtml = pageRes.getContentText() || "";
+                const articleMatch = cachedPageHtml.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
+                const targetHtml = articleMatch ? articleMatch[1] : cachedPageHtml;
+                const pMatches = targetHtml.match(/<p[^>]*>[\s\S]*?<\/p>/gi) || [];
+                const extracted = pMatches
+                  .map((p) => stripHtmlToParagraphs(p))
+                  .filter((p) => p.length >= 60 && !/copyright|all rights reserved|subscribe|sign up|cookie|advertisement/i.test(p))
+                  .join("\n\n")
+                  .slice(0, 4000);
+                if (extracted.length > cleanBody.length) {
+                  cleanBody = extracted;
+                }
+              }
+            } catch (err) {}
+          }
 
           if (!passesEditorialFilter_(rawTitle, cleanBody, isoDate)) {
             return;
@@ -505,10 +527,14 @@ function syncLocalRssToDrafts() {
           }
           if (!imageUrl) {
             try {
-              const pageRes = UrlFetchApp.fetch(link, { muteHttpExceptions: true, followRedirects: true });
-              if (pageRes.getResponseCode() === 200) {
-                const pageHtml = (pageRes.getContentText() || "").slice(0, 60000);
-                const ogMatch = pageHtml.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']/i);
+              let pageHtml = cachedPageHtml;
+              if (!pageHtml) {
+                const pageRes = UrlFetchApp.fetch(link, { muteHttpExceptions: true, followRedirects: true });
+                if (pageRes.getResponseCode() === 200) pageHtml = pageRes.getContentText() || "";
+              }
+              if (pageHtml) {
+                const headHtml = pageHtml.slice(0, 60000);
+                const ogMatch = headHtml.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']/i);
                 if (ogMatch) imageUrl = ogMatch[1].replace(/&amp;/g, "&").trim();
               }
             } catch (err) {}
@@ -712,6 +738,22 @@ function doPost(e) {
       JSON.stringify({ ok: false, error: String(err) })
     ).setMimeType(ContentService.MimeType.JSON);
   }
+}
+
+function cleanShortDrafts() {
+  const draftSheet = setupDraftSheet_();
+  const lastRow = draftSheet.getLastRow();
+  if (lastRow >= 2) {
+    const rows = draftSheet.getRange(2, 1, lastRow - 1, 10).getValues();
+    rows.forEach((row, idx) => {
+      const status = String(row[0] || "").trim().toUpperCase();
+      const bodyLen = String(row[8] || "").trim().length;
+      if ((status === "DRAFT" || status === "PUBLISH" || status === "PUBLISHED") && bodyLen < 900) {
+        draftSheet.getRange(idx + 2, 1).setValue("SKIP");
+      }
+    });
+  }
+  publishApprovedDrafts();
 }
 
 function removeDuplicateRows() {
