@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Search } from "lucide-react";
 
+import { MobileHeaderActions } from "@/components/layout/mobile-header-actions";
 import { SiteHeaderAuth } from "@/components/layout/site-header-auth";
 import { Input } from "@/components/ui/input";
 
@@ -12,6 +13,19 @@ const programLinks = [
   { href: "/categories/nawave", label: "NAWAVE" },
   { href: "/categories/nawloops", label: "NawLOOPS" },
   { href: "/categories/nawaknow-news", label: "News" },
+  { href: "/categories/festival-live", label: "Festival & Live" },
+];
+
+const editorialLinks = [
+  { href: "/work-with-us", label: "Work With Us" },
+  { href: "/advertise", label: "Advertise" },
+  { href: "/press", label: "Press & Submissions" },
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
+];
+
+const desktopBarLinks = [
+  ...programLinks,
   { href: "/work-with-us", label: "Work With Us" },
   { href: "/about", label: "About" },
 ];
@@ -20,8 +34,8 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-50 border-b border-border/80 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
       {/* Top Masthead */}
-      <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:py-5">
-        <div className="flex items-center justify-between gap-4">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 sm:py-4">
+        <div className="flex items-center gap-4">
           <Link
             href="/"
             className="flex items-center transition-opacity hover:opacity-90"
@@ -33,7 +47,7 @@ export function SiteHeader() {
               width={283}
               height={30}
               style={{ width: "auto" }}
-              className="h-7 object-contain sm:h-8"
+              className="h-6 object-contain sm:h-8"
               priority
             />
           </Link>
@@ -42,7 +56,14 @@ export function SiteHeader() {
           </span>
         </div>
 
-        <div className="flex w-full items-center gap-2.5 sm:max-w-md sm:justify-end">
+        {/* Mobile: Search toggle + Account + Hamburger Menu */}
+        <MobileHeaderActions
+          primaryLinks={programLinks}
+          secondaryLinks={editorialLinks}
+        />
+
+        {/* Desktop: Full Search + Account */}
+        <div className="hidden w-full max-w-md items-center justify-end gap-2.5 sm:flex">
           <form action="/search" method="GET" className="relative flex-1">
             <Search
               className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -63,14 +84,14 @@ export function SiteHeader() {
       {/* Editorial Navigation Bar */}
       <div className="border-t border-border/60 bg-muted/25">
         <nav
-          className="mx-auto flex max-w-7xl items-center gap-7 overflow-x-auto px-4 py-3.5"
+          className="mx-auto flex max-w-7xl items-center gap-5 overflow-x-auto px-4 py-2.5 sm:gap-7 sm:py-3.5"
           aria-label="Main"
         >
-          {programLinks.map((link) => (
+          {desktopBarLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
-              className="shrink-0 font-heading text-sm font-bold uppercase tracking-wide text-foreground/85 transition-colors hover:text-primary sm:text-base"
+              className="shrink-0 font-heading text-xs font-bold uppercase tracking-wide text-foreground/85 transition-colors hover:text-primary sm:text-sm"
             >
               {link.label}
             </Link>
