@@ -13,10 +13,16 @@ async function ensureStudioFonts(): Promise<void> {
   if (!fontsLoadedPromise) {
     fontsLoadedPromise = (async () => {
       const specs: { family: string; url: string; weight: string; style: string }[] = [
-        { family: "Apfel Grotezk", url: "/fonts/ApfelGrotezk-Regular.woff2", weight: "400", style: "normal" },
-        { family: "Apfel Grotezk", url: "/fonts/ApfelGrotezk-Mittel.woff2", weight: "500", style: "normal" },
-        { family: "Apfel Grotezk", url: "/fonts/ApfelGrotezk-Fett.woff2", weight: "700", style: "normal" },
-        { family: "Apfel Grotezk", url: "/fonts/ApfelGrotezk-Satt.woff2", weight: "800", style: "normal" },
+        { family: "NawaApfel", url: "/fonts/ApfelGrotezk-Regular.woff2", weight: "400", style: "normal" },
+        { family: "NawaApfel", url: "/fonts/ApfelGrotezk-Mittel.woff2", weight: "500", style: "normal" },
+        { family: "NawaApfel", url: "/fonts/ApfelGrotezk-Fett.woff2", weight: "700", style: "normal" },
+        { family: "NawaApfel", url: "/fonts/ApfelGrotezk-Satt.woff2", weight: "800", style: "normal" },
+        { family: "NawaSwitzer", url: "/fonts/Switzer-Regular.woff2", weight: "400", style: "normal" },
+        { family: "NawaSwitzer", url: "/fonts/Switzer-Italic.woff2", weight: "400", style: "italic" },
+        { family: "NawaSwitzer", url: "/fonts/Switzer-Medium.woff2", weight: "500", style: "normal" },
+        { family: "NawaSwitzer", url: "/fonts/Switzer-Semibold.woff2", weight: "600", style: "normal" },
+        { family: "NawaSwitzer", url: "/fonts/Switzer-Bold.woff2", weight: "700", style: "normal" },
+        { family: "NawaSwitzer", url: "/fonts/Switzer-BoldItalic.woff2", weight: "700", style: "italic" },
       ];
       await Promise.all(
         specs.map(async (spec) => {
@@ -283,7 +289,7 @@ function tokenizeRichWords(input: string): RichWord[] {
 function getSwitzerFont(word: RichWord, fontSize: number): string {
   const style = word.italic ? "italic" : "normal";
   const weight = word.bold ? "700" : "400";
-  return `${style} ${weight} ${fontSize}px "Switzer", system-ui, sans-serif`;
+  return `${style} ${weight} ${fontSize}px "NawaSwitzer", system-ui, sans-serif`;
 }
 
 function measureAndDrawRichSwitzer(
@@ -303,7 +309,7 @@ function measureAndDrawRichSwitzer(
   let currentLine: RichWord[] = [];
   let currentWidth = 0;
 
-  ctx.font = `400 ${fontSize}px "Switzer", system-ui, sans-serif`;
+  ctx.font = `400 ${fontSize}px "NawaSwitzer", system-ui, sans-serif`;
   const spaceWidth = ctx.measureText(" ").width;
 
   for (const word of words) {
@@ -386,7 +392,7 @@ export async function renderCarouselSlide1(
   }
 
   const headline = draft.coverHeadline.trim() || "Judul Berita / Gigs Nawaknow";
-  ctx.font = `500 62px "Apfel Grotezk", "Switzer", sans-serif`;
+  ctx.font = `500 62px "NawaApfel", "NawaSwitzer", sans-serif`;
   const lines = wrapTextLines(ctx, headline, IG_WIDTH - 144, 4);
   const lineHeight = 76;
   const paddingY = 58;
@@ -398,7 +404,7 @@ export async function renderCarouselSlide1(
   ctx.fillRect(0, bandY, IG_WIDTH, bandHeight);
 
   ctx.fillStyle = palette.primaryText;
-  ctx.font = `500 62px "Apfel Grotezk", "Switzer", sans-serif`;
+  ctx.font = `500 62px "NawaApfel", "NawaSwitzer", sans-serif`;
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
 
@@ -486,7 +492,7 @@ export async function renderCarouselSlide2(
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
 
-  ctx.font = `500 32px "Apfel Grotezk", "Switzer", sans-serif`;
+  ctx.font = `500 32px "NawaApfel", "NawaSwitzer", sans-serif`;
   const subLines = wrapTextLines(ctx, draft.detailSubheading, maxContentW, 2);
   subLines.forEach((line) => {
     ctx.fillText(line, contentX, cursorY);
@@ -496,7 +502,7 @@ export async function renderCarouselSlide2(
   cursorY += 24;
 
   if (draft.bulletHeading.trim()) {
-    ctx.font = `500 30px "Apfel Grotezk", "Switzer", sans-serif`;
+    ctx.font = `500 30px "NawaApfel", "NawaSwitzer", sans-serif`;
     ctx.fillText(draft.bulletHeading.trim(), contentX, cursorY);
     cursorY += 42;
   }
@@ -507,7 +513,7 @@ export async function renderCarouselSlide2(
     .filter(Boolean)
     .slice(0, 4);
 
-  ctx.font = `500 28px "Apfel Grotezk", "Switzer", sans-serif`;
+  ctx.font = `500 28px "NawaApfel", "NawaSwitzer", sans-serif`;
   for (const b of bullets) {
     const wrapped = wrapTextLines(ctx, `• ${b}`, maxContentW, 2);
     for (const line of wrapped) {
@@ -520,13 +526,13 @@ export async function renderCarouselSlide2(
   cursorY += 24;
 
   if (draft.bottomHeading.trim() && cursorY < IG_HEIGHT - 120) {
-    ctx.font = `500 30px "Apfel Grotezk", "Switzer", sans-serif`;
+    ctx.font = `500 30px "NawaApfel", "NawaSwitzer", sans-serif`;
     ctx.fillText(draft.bottomHeading.trim(), contentX, cursorY);
     cursorY += 42;
   }
 
   if (draft.bottomText.trim() && cursorY < IG_HEIGHT - 70) {
-    ctx.font = `500 27px "Apfel Grotezk", "Switzer", sans-serif`;
+    ctx.font = `500 27px "NawaApfel", "NawaSwitzer", sans-serif`;
     const bottomLines = wrapTextLines(ctx, draft.bottomText, maxContentW, 4);
     for (const line of bottomLines) {
       if (cursorY > IG_HEIGHT - 48) break;
