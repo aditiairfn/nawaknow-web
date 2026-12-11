@@ -8,12 +8,9 @@ import { Input } from "@/components/ui/input";
 
 const programLinks = [
   { href: "/", label: "Home" },
-  { href: "/categories/nawrelease", label: "NawRELEASE!" },
-  { href: "/categories/pendar-panggung-lokal", label: "Pendar Panggung" },
-  { href: "/categories/nawave", label: "NAWAVE" },
-  { href: "/categories/nawloops", label: "NawLOOPS" },
-  { href: "/categories/nawaknow-news", label: "News" },
-  { href: "/categories/festival-live", label: "Festival & Live" },
+  { href: "/categories/releases", label: "Releases" },
+  { href: "/categories/gigs", label: "Gigs" },
+  { href: "/categories/news", label: "News" },
 ];
 
 const editorialLinks = [
@@ -34,11 +31,11 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-50 border-b border-border/80 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
       {/* Top Masthead */}
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 sm:py-4">
-        <div className="flex items-center gap-4">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:gap-3 sm:py-4">
+        <div className="flex min-w-0 items-center gap-4">
           <Link
             href="/"
-            className="flex items-center transition-opacity hover:opacity-90"
+            className="flex min-h-[40px] items-center transition-opacity hover:opacity-90"
             aria-label="Nawaknow Media Home"
           >
             <Image
@@ -47,7 +44,7 @@ export function SiteHeader() {
               width={283}
               height={30}
               style={{ width: "auto" }}
-              className="h-6 object-contain sm:h-8"
+              className="h-5 object-contain sm:h-8"
               priority
             />
           </Link>
@@ -84,14 +81,23 @@ export function SiteHeader() {
       {/* Editorial Navigation Bar */}
       <div className="border-t border-border/60 bg-muted/25">
         <nav
-          className="mx-auto flex max-w-7xl items-center gap-5 overflow-x-auto px-4 py-2.5 sm:gap-7 sm:py-3.5"
+          className="mx-auto flex max-w-7xl items-center gap-6 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-7"
           aria-label="Main"
         >
-          {desktopBarLinks.map((link) => (
+          {programLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
-              className="shrink-0 font-heading text-xs font-bold uppercase tracking-wide text-foreground/85 transition-colors hover:text-primary sm:text-sm"
+              className="inline-flex min-h-[44px] shrink-0 items-center font-heading text-sm font-bold tracking-wide text-foreground/90 transition-colors hover:text-primary"
+            >
+              {link.label}
+            </Link>
+          ))}
+          {desktopBarLinks.slice(programLinks.length).map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className="hidden min-h-[44px] shrink-0 items-center font-heading text-sm font-bold tracking-wide text-foreground/85 transition-colors hover:text-primary sm:inline-flex"
             >
               {link.label}
             </Link>

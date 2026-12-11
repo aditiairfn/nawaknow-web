@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 
 import {
   createSessionToken,
@@ -7,11 +6,6 @@ import {
   sessionCookieOptions,
   verifyServerCredentials,
 } from "@/lib/auth/session";
-
-const loginSchema = z.object({
-  username: z.string().trim().min(1, "Username is required."),
-  password: z.string().min(1, "Password is required."),
-});
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -21,15 +15,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const parsed = loginSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0].message },
-      { status: 400 }
-    );
+  const raw = body as { username?: unknown; password?: unknown };
+  const username = typeof raw?.username === "string" ? raw.username.trim() : "";
+  const password = typeof raw?.password === "string" ? raw.password : "";
+
+  if (!username) {
+    return NextResponse.json({ error: "Username is required." }, { status: 400 });
+  }
+  if (!password) {
+    return NextResponse.json({ error: "Password is required." }, { status: 400 });
   }
 
-  const user = verifyServerCredentials(parsed.data.username, parsed.data.password);
+  const user = verifyServerCredentials(username, password);
   if (!user) {
     return NextResponse.json(
       { error: "Invalid username or password." },

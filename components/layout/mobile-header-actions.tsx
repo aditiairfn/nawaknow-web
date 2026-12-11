@@ -29,7 +29,7 @@ export function MobileHeaderActions({
 
   return (
     <>
-      <div className="flex items-center gap-1 sm:hidden">
+      <div className="flex shrink-0 items-center gap-1 sm:hidden">
         <Button
           type="button"
           variant="ghost"
@@ -37,7 +37,7 @@ export function MobileHeaderActions({
           aria-label={searchOpen ? "Tutup pencarian" : "Buka pencarian"}
           aria-expanded={searchOpen}
           onClick={() => setSearchOpen((prev) => !prev)}
-          className="size-9"
+          className="size-10"
         >
           {searchOpen ? <X className="size-5" aria-hidden /> : <Search className="size-5" aria-hidden />}
         </Button>
@@ -51,7 +51,7 @@ export function MobileHeaderActions({
           aria-label="Buka menu navigasi"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen(true)}
-          className="size-9"
+          className="size-10"
         >
           <Menu className="size-5" aria-hidden />
         </Button>
@@ -119,7 +119,7 @@ export function MobileHeaderActions({
                       <Link
                         href={link.href}
                         onClick={() => setMenuOpen(false)}
-                        className="block font-heading text-xl font-bold uppercase tracking-wide text-foreground transition-colors hover:text-primary"
+                        className="block font-heading text-xl font-bold tracking-wide text-foreground transition-colors hover:text-primary"
                       >
                         {link.label}
                       </Link>
@@ -135,7 +135,7 @@ export function MobileHeaderActions({
                       <Link
                         href={link.href}
                         onClick={() => setMenuOpen(false)}
-                        className="block text-sm font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-primary"
+                        className="block text-sm font-semibold tracking-wider text-muted-foreground transition-colors hover:text-primary"
                       >
                         {link.label}
                       </Link>

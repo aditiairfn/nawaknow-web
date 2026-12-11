@@ -13,11 +13,13 @@ import { getRssMusicNews, getSheetPosts } from "@/lib/music-feed";
 export const revalidate = 60;
 
 export default async function Home() {
-  const sheetPosts = await getSheetPosts();
+  const [sheetPosts, rssWire] = await Promise.all([
+    getSheetPosts(),
+    getRssMusicNews(6),
+  ]);
   const featured = sheetPosts[0] ?? null;
   const posts = sheetPosts.slice(1, 13);
   const trending = sheetPosts.slice(0, 5);
-  const rssWire = await getRssMusicNews(6);
 
   return (
     <>
@@ -31,17 +33,17 @@ export default async function Home() {
             adsenseFormat="horizontal"
           />
         </div>
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 lg:grid-cols-3">
+        <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:gap-8 sm:py-10 lg:grid-cols-3">
           <ArticleGrid posts={posts} className="lg:col-span-2" />
           <Sidebar trending={trending} />
         </div>
 
-        <section className="border-t bg-muted/20 py-12">
+        <section className="border-t bg-muted/20 py-8 sm:py-12">
           <div className="mx-auto max-w-7xl px-4">
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2 sm:mb-6 sm:gap-3">
               <div className="flex items-center gap-2.5">
                 <Radio className="size-4 text-primary" aria-hidden />
-                <h2 className="font-heading text-2xl font-bold tracking-tight">
+                <h2 className="font-heading text-xl font-bold tracking-tight sm:text-2xl">
                   Music Wire — Auto-Feed
                 </h2>
               </div>
@@ -50,14 +52,14 @@ export default async function Home() {
               </p>
             </div>
             {rssWire.length > 0 ? (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
                 {rssWire.map((item) => (
                   <a
                     key={item.id}
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group flex flex-col justify-between rounded-xl border bg-card p-5 transition-colors hover:border-primary/60"
+                    className="group flex flex-col justify-between rounded-xl border bg-card p-3.5 transition-colors hover:border-primary/60 sm:p-5"
                   >
                     <div className="space-y-3">
                       {item.imageUrl ? (

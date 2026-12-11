@@ -129,14 +129,7 @@ function setupDraftSheet_() {
 
     const catRule = SpreadsheetApp.newDataValidation()
       .requireValueInList(
-        [
-          "NawRELEASE!",
-          "Pendar Panggung Lokal",
-          "NAWAVE",
-          "NawLOOPS",
-          "NawaKNOW News",
-          "Festival & Live",
-        ],
+        ["NawRELEASE!", "Pendar Panggung Lokal", "NawaKNOW News"],
         true
       )
       .build();

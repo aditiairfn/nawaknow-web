@@ -14,8 +14,8 @@ const aspectClasses: Record<AspectRatio, string> = {
 };
 
 const sizeHints: Record<AspectRatio, string> = {
-  square: "(max-width: 640px) 100vw, 180px",
-  video: "(max-width: 768px) 100vw, 600px",
+  square: "(max-width: 640px) 96px, 180px",
+  video: "(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 600px",
   wide: "(max-width: 768px) 100vw, 800px",
 };
 
@@ -24,6 +24,7 @@ type ImagePlaceholderProps = {
   className?: string;
   src?: string;
   alt?: string;
+  priority?: boolean;
 };
 
 export function ImagePlaceholder({
@@ -31,6 +32,7 @@ export function ImagePlaceholder({
   className,
   src,
   alt,
+  priority = false,
 }: ImagePlaceholderProps) {
   const [failed, setFailed] = useState(false);
 
@@ -47,6 +49,8 @@ export function ImagePlaceholder({
           src={src}
           alt={alt || "Nawaknow Media"}
           fill
+          priority={priority}
+          fetchPriority={priority ? "high" : undefined}
           sizes={sizeHints[aspectRatio]}
           quality={70}
           onError={() => setFailed(true)}

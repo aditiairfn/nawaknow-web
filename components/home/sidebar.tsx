@@ -5,7 +5,7 @@ import { TrendingItem } from "@/components/home/trending-item";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { getAllCategories } from "@/lib/mock";
+import { getAllCategories } from "@/lib/categories";
 import { categoryHref } from "@/lib/category-url";
 import type { Post } from "@/lib/types/post";
 import { cn } from "@/lib/utils";

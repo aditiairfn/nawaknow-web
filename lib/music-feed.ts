@@ -24,17 +24,17 @@ const DEFAULT_FEEDS: FeedSource[] = [
   {
     name: "Pophariini",
     url: "https://pophariini.com/feed/",
-    category: "NawaKNOW News",
+    category: "News",
   },
   {
     name: "Whiteboard Journal",
     url: "https://www.whiteboardjournal.com/feed/",
-    category: "NawaKNOW News",
+    category: "News",
   },
   {
     name: "NME Music",
     url: "https://www.nme.com/news/music/feed",
-    category: "NawaKNOW News",
+    category: "News",
   },
 ];
 
@@ -105,27 +105,60 @@ function getLinkUrl(block: string): string {
   return hrefMatch ? hrefMatch[1] : "";
 }
 
+function normalizeImageUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw.replace(/&amp;/g, "&").trim();
+  if (cleaned.startsWith("//")) return `https:${cleaned}`;
+  if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
+    return cleaned;
+  }
+  return undefined;
+}
+
 function extractRssImage(block: string): string | undefined {
   const mediaMatch =
     block.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
     block.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
     block.match(/<enclosure[^>]+type=["']image\/[^"']+["'][^>]+url=["']([^"']+)["']/i) ||
     block.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]+type=["']image\//i);
-  if (mediaMatch?.[1]?.startsWith("http")) {
-    return mediaMatch[1];
-  }
+  const mediaUrl = normalizeImageUrl(mediaMatch?.[1]);
+  if (mediaUrl) return mediaUrl;
 
   const rawContent =
     getRawTagSlice(block, "content:encoded") ||
-    getRawTagSlice(block, "description");
-  const imgMatch = rawContent.match(/<img[^>]+src=["']([^"']+)["']/i);
-  if (imgMatch?.[1]?.startsWith("http")) {
-    return imgMatch[1];
-  }
-  return undefined;
+    getRawTagSlice(block, "description") ||
+    getRawTagSlice(block, "content") ||
+    getRawTagSlice(block, "summary");
+  const imgMatch =
+    rawContent.match(/<img[^>]+data-lazy-src=["']([^"']+)["']/i) ||
+    rawContent.match(/<img[^>]+data-src=["']([^"']+)["']/i) ||
+    rawContent.match(/<img[^>]+src=["']([^"']+)["']/i);
+  return normalizeImageUrl(imgMatch?.[1]);
 }
 
-function parseRssItems(xml: string, source: FeedSource): MusicFeedItem[] {
+async function fetchOgImage(articleUrl: string): Promise<string | undefined> {
+  if (!articleUrl.startsWith("http")) return undefined;
+  try {
+    const res = await fetch(articleUrl, {
+      headers: {
+        ...FETCH_HEADERS,
+        Accept: "text/html,application/xhtml+xml",
+      },
+      signal: AbortSignal.timeout(3000),
+      next: { revalidate: 86400 },
+    });
+    if (!res.ok) return undefined;
+    const html = (await res.text()).slice(0, 60000);
+    const ogMatch =
+      html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/i);
+    return normalizeImageUrl(ogMatch?.[1]);
+  } catch {
+    return undefined;
+  }
+}
+
+async function parseRssItems(xml: string, source: FeedSource): Promise<MusicFeedItem[]> {
   const items: MusicFeedItem[] = [];
   const isAtom = !/<item\b/i.test(xml) && /<entry\b/i.test(xml);
   const splitRegex = isAtom ? /<entry\b[^>]*>/i : /<item\b[^>]*>/i;
@@ -153,9 +186,9 @@ function parseRssItems(xml: string, source: FeedSource): MusicFeedItem[] {
 
     let detectedCategory = source.category;
     if (STAGE_TITLE_PATTERN.test(title)) {
-      detectedCategory = "Pendar Panggung Lokal";
+      detectedCategory = "Gigs";
     } else if (RELEASE_TITLE_PATTERN.test(title)) {
-      detectedCategory = "NawRELEASE!";
+      detectedCategory = "Releases";
     }
 
     items.push({
@@ -170,6 +203,14 @@ function parseRssItems(xml: string, source: FeedSource): MusicFeedItem[] {
       isInternal: false,
     });
   });
+
+  await Promise.all(
+    items.map(async (item) => {
+      if (!item.imageUrl) {
+        item.imageUrl = await fetchOgImage(item.url);
+      }
+    })
+  );
 
   return items;
 }
@@ -275,20 +316,27 @@ function cleanSenderName(source: string): string {
 }
 
 function stitchSentences(rawText: string): string[] {
-  const lines = rawText
+  const blocks = rawText
     .replace(/\r\n/g, "\n")
-    .split(/\n+/)
-    .map((l) => stripPrBoilerplate(l))
-    .filter((l) => l.length > 0 && !isBoilerplateLine(l))
-    .map((l) => (/[.!?\"”]$/.test(l) ? l : `${l}.`));
+    .split(/\n{2,}/)
+    .map((block) => {
+      const cleanLines = block
+        .split(/\n+/)
+        .map((l) => stripPrBoilerplate(l))
+        .filter((l) => l.length > 0 && !isBoilerplateLine(l));
+      const joinedBlock = cleanLines.join(" ").replace(/\s+/g, " ").trim();
+      if (!joinedBlock) return "";
+      return /[.!?\"”]$/.test(joinedBlock) ? joinedBlock : `${joinedBlock}.`;
+    })
+    .filter(Boolean);
 
-  const joined = lines.join(" ").replace(/\s+/g, " ").trim();
+  const joined = blocks.join(" ").replace(/\s+/g, " ").trim();
   if (!joined) return [];
 
   const sentences = joined
     .split(/(?<=[.!?])\s+/)
     .map((s) => s.trim())
-    .filter((s) => s.length >= 35 && !isBoilerplateLine(s));
+    .filter((s) => s.length >= 25 && !isBoilerplateLine(s));
 
   return sentences;
 }
@@ -296,7 +344,7 @@ function stitchSentences(rawText: string): string[] {
 /**
  * Nawaknow Editorial Summary Template:
  * 1. Lead Berita (1–2 kalimat pembuka yang bersih)
- * 2. Sorotan Karya / Detail Rilisan (2–3 kalimat inti cerita)
+ * 2. Sorotan Karya / Detail Rilisan (paragraf isi lengkap dari materi PR, hingga 14 kalimat)
  * 3. Info Rilisan (Rubrik, Sumber PR, dan tautan resmi YouTube/Spotify)
  */
 function buildStructuredReleaseSummary(
@@ -344,15 +392,15 @@ function buildStructuredReleaseSummary(
     sentences[0] ||
     `${title} resmi diperkenalkan dan masuk dalam kurasi ${category} Nawaknow Media.`;
 
-  const detailSentences = sentences.slice(1, 5);
+  const detailSentences = sentences.slice(1, 60);
   const paragraphs: string[] = [lead];
 
   if (detailSentences.length > 0) {
-    const mid = Math.ceil(detailSentences.length / 2);
-    const firstBlock = detailSentences.slice(0, mid).join(" ");
-    const secondBlock = detailSentences.slice(mid).join(" ");
-    if (firstBlock) paragraphs.push(firstBlock);
-    if (secondBlock) paragraphs.push(secondBlock);
+    const chunkSize = detailSentences.length <= 4 ? 2 : 3;
+    for (let i = 0; i < detailSentences.length; i += chunkSize) {
+      const block = detailSentences.slice(i, i + chunkSize).join(" ");
+      if (block) paragraphs.push(block);
+    }
   } else {
     paragraphs.push(
       `Melalui ${category}, Nawaknow Media merangkum kabar rilisan dan pembaruan terbaru ini dari materi resmi yang dikirimkan oleh ${senderLabel}.`
@@ -427,7 +475,7 @@ async function resolveMediaThumbnail(
     }
   }
 
-  return undefined;
+  return fetchOgImage(mediaUrl);
 }
 
 async function fetchCsvRows(
@@ -540,31 +588,40 @@ function normalizeFeedCategory(
 ): string {
   const key = rawCategory.trim().toLowerCase();
 
-  let canonical = "NawRELEASE!";
-  if (key.includes("panggung") || key.includes("pendar")) {
-    canonical = "Pendar Panggung Lokal";
-  } else if (key.includes("nawrelease") || key.includes("release") || key.includes("rilis")) {
-    canonical = "NawRELEASE!";
-  } else if (key.includes("nawave")) {
-    canonical = "NAWAVE";
-  } else if (key.includes("nawloop")) {
-    canonical = "NawLOOPS";
-  } else if (key.includes("news") || key.includes("berita")) {
-    canonical = "NawaKNOW News";
-  } else if (key.includes("festival") || key.includes("live")) {
-    canonical = "Festival & Live";
+  let canonical = "Releases";
+  if (
+    key.includes("panggung") ||
+    key.includes("pendar") ||
+    key.includes("festival") ||
+    key.includes("live") ||
+    key.includes("gig")
+  ) {
+    canonical = "Gigs";
+  } else if (
+    key.includes("nawrelease") ||
+    key.includes("release") ||
+    key.includes("rilis")
+  ) {
+    canonical = "Releases";
+  } else if (
+    key.includes("news") ||
+    key.includes("berita") ||
+    key.includes("nawave") ||
+    key.includes("nawloop")
+  ) {
+    canonical = "News";
   } else if (rawCategory.trim()) {
     canonical = rawCategory.trim();
   }
 
-  // Untuk auto-feed non-kurasi (WebFeed), koreksi jika judul jelas rilisan lagu tapi nyasar ke Panggung
+  // Untuk auto-feed non-kurasi (WebFeed), koreksi jika judul jelas rilisan lagu tapi nyasar ke Gigs
   if (
     !isCurated &&
-    canonical === "Pendar Panggung Lokal" &&
+    canonical === "Gigs" &&
     RELEASE_TITLE_PATTERN.test(title) &&
     !STAGE_TITLE_PATTERN.test(title)
   ) {
-    return "NawRELEASE!";
+    return "Releases";
   }
 
   return canonical;
@@ -761,7 +818,7 @@ async function fetchAllRssFeeds(): Promise<MusicFeedItem[]> {
           return [];
         }
         const xml = await res.text();
-        return parseRssItems(xml, feed);
+        return await parseRssItems(xml, feed);
       } catch (err) {
         console.error(`[music-feed] ${feed.name} error:`, err);
         return [];

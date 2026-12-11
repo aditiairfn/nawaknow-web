@@ -15,15 +15,27 @@ export function ContactForm() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!name.trim() || !email.trim() || !message.trim()) {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+    const cleanMessage = message.trim();
+
+    if (!cleanName || !cleanEmail || !cleanMessage) {
       return;
     }
 
     setStatus("sending");
-    await new Promise((resolve) => setTimeout(resolve, 900));
+
+    const subject = encodeURIComponent(
+      `[Nawaknow Contact] Pesan dari ${cleanName}`
+    );
+    const body = encodeURIComponent(
+      `Nama: ${cleanName}\nEmail: ${cleanEmail}\n\nPesan:\n${cleanMessage}`
+    );
+
+    window.location.href = `mailto:nawaknow.id@gmail.com?subject=${subject}&body=${body}`;
     setStatus("success");
   }
 
@@ -44,15 +56,21 @@ export function ContactForm() {
         <CheckCircle2 className="size-12 text-green-600 dark:text-green-400" aria-hidden />
         <div className="space-y-2">
           <p className="font-heading text-xl font-semibold text-foreground">
-            Your message has been sent!
+            Aplikasi email siap mengirim pesanmu!
           </p>
           <p className="text-sm text-muted-foreground">
-            Thanks for reaching out. This is a demo—no email was actually sent, but
-            your form worked.
+            Jika jendela email tidak terbuka otomatis, kirim langsung ke{" "}
+            <a
+              href="mailto:nawaknow.id@gmail.com"
+              className="font-medium text-primary underline underline-offset-4"
+            >
+              nawaknow.id@gmail.com
+            </a>
+            .
           </p>
         </div>
         <Button type="button" variant="outline" onClick={handleReset}>
-          Send another message
+          Kirim pesan lain
         </Button>
       </div>
     );
