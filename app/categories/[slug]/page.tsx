@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { getAllCategories, getCategoryBySlug, getPostsByCategory } from "@/lib/mock";
 import { getLiveMusicNewsByCategory, getSheetPosts } from "@/lib/music-feed";
 
-export const revalidate = 1800;
+export const revalidate = 60;
 
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;

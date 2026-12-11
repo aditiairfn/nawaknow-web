@@ -8,7 +8,7 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { Badge } from "@/components/ui/badge";
 import { searchAllContent } from "@/lib/music-feed";
 
-export const revalidate = 300;
+export const revalidate = 60;
 
 type SearchPageProps = {
   searchParams: Promise<{ q?: string }>;

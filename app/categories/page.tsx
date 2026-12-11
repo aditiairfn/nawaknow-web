@@ -8,7 +8,7 @@ import { getAllCategories } from "@/lib/mock";
 import { getRssMusicNews, getSheetPosts } from "@/lib/music-feed";
 import { categoryHref } from "@/lib/category-url";
 
-export const revalidate = 1800;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Categories | Nawaknow Media",

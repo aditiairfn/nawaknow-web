@@ -12,7 +12,7 @@ import { RelatedPosts } from "@/components/post/related-posts";
 import { getAllPostSlugs, getPostBySlug } from "@/lib/mock";
 import { getSheetPostBySlug, getSheetPosts } from "@/lib/music-feed";
 
-export const revalidate = 1800;
+export const revalidate = 60;
 
 type PostPageProps = {
   params: Promise<{ slug: string }>;
