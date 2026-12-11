@@ -1,3 +1,8 @@
+"use client";
+
+import Image from "next/image";
+import { useState } from "react";
+
 import { cn } from "@/lib/utils";
 
 type AspectRatio = "video" | "square" | "wide";
@@ -5,27 +10,64 @@ type AspectRatio = "video" | "square" | "wide";
 const aspectClasses: Record<AspectRatio, string> = {
   video: "aspect-video",
   square: "aspect-square",
-  wide: "aspect-[21/9]",
+  wide: "aspect-video",
+};
+
+const sizeHints: Record<AspectRatio, string> = {
+  square: "(max-width: 640px) 100vw, 180px",
+  video: "(max-width: 768px) 100vw, 600px",
+  wide: "(max-width: 768px) 100vw, 800px",
 };
 
 type ImagePlaceholderProps = {
   aspectRatio?: AspectRatio;
   className?: string;
+  src?: string;
+  alt?: string;
 };
 
 export function ImagePlaceholder({
   aspectRatio = "video",
   className,
+  src,
+  alt,
 }: ImagePlaceholderProps) {
+  const [failed, setFailed] = useState(false);
+
+  if (src && !failed) {
+    return (
+      <div
+        className={cn(
+          "relative w-full shrink-0 overflow-hidden rounded-md border bg-muted",
+          aspectClasses[aspectRatio],
+          className
+        )}
+      >
+        <Image
+          src={src}
+          alt={alt || "Nawaknow Media"}
+          fill
+          sizes={sizeHints[aspectRatio]}
+          quality={70}
+          onError={() => setFailed(true)}
+          style={{ imageOrientation: "from-image" }}
+          className="object-cover object-[center_25%] transition-transform duration-300 group-hover:scale-[1.02]"
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       role="img"
-      aria-label="Image placeholder"
+      aria-label={alt || "Nawaknow Media"}
       className={cn(
-        "w-full shrink-0 rounded-md border border-dashed border-muted-foreground/30 bg-muted",
+        "flex w-full shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/30 bg-muted/60 text-xs font-medium text-muted-foreground",
         aspectClasses[aspectRatio],
         className
       )}
-    />
+    >
+      Nawaknow Media
+    </div>
   );
 }

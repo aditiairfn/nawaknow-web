@@ -12,19 +12,24 @@ function getDeletedAuthorIds(): Set<string> {
   return new Set(readStorageList(DEMO_DELETED_AUTHORS_STORAGE_KEY));
 }
 
-/** Static author seed data */
+/** Static author seed data — Nawaknow Editorial */
 export const MOCK_AUTHORS: Author[] = [
-  { id: "milad-joodi", name: "Milad Joodi", slug: "milad-joodi", bio: "Editor & developer.", createdAt: new Date(), updatedAt: new Date() },
-  { id: "elena-marsh", name: "Elena Marsh", slug: "elena-marsh", createdAt: new Date(), updatedAt: new Date() },
-  { id: "james-okonkwo", name: "James Okonkwo", slug: "james-okonkwo", createdAt: new Date(), updatedAt: new Date() },
-  { id: "sofia-reyes", name: "Sofia Reyes", slug: "sofia-reyes", createdAt: new Date(), updatedAt: new Date() },
-  { id: "marcus-chen", name: "Marcus Chen", slug: "marcus-chen", createdAt: new Date(), updatedAt: new Date() },
-  { id: "priya-nair", name: "Priya Nair", slug: "priya-nair", createdAt: new Date(), updatedAt: new Date() },
-  { id: "tom-bradley", name: "Tom Bradley", slug: "tom-bradley", createdAt: new Date(), updatedAt: new Date() },
-  { id: "nina-kowalski", name: "Nina Kowalski", slug: "nina-kowalski", createdAt: new Date(), updatedAt: new Date() },
-  { id: "liam-foster", name: "Liam Foster", slug: "liam-foster", createdAt: new Date(), updatedAt: new Date() },
-  { id: "aisha-williams", name: "Aisha Williams", slug: "aisha-williams", createdAt: new Date(), updatedAt: new Date() },
-  { id: "claire-dubois", name: "Claire Dubois", slug: "claire-dubois", createdAt: new Date(), updatedAt: new Date() },
+  {
+    id: "nawaknow-editorial",
+    name: "Nawaknow Editorial",
+    slug: "nawaknow-editorial",
+    bio: "Tim redaksi & kurasi musik Nawaknow Media — PT. Danawa Dalu Kreasi.",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  },
+  {
+    id: "aditia-yel",
+    name: "Aditia Irfansyah (Yel)",
+    slug: "aditia-yel",
+    bio: "Co-Founder & Editor-in-Chief, Nawaknow Media.",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  },
 ];
 
 export function getStoredAuthors(): Author[] {

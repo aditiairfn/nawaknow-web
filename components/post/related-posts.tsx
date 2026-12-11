@@ -1,9 +1,9 @@
 import Link from "next/link";
 
 import { ImagePlaceholder } from "@/components/home/image-placeholder";
-import { PostMeta } from "@/components/home/post-meta";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { formatDate } from "@/lib/format";
 import { postHref } from "@/lib/post-url";
 import type { Post } from "@/lib/types/post";
 
@@ -24,24 +24,25 @@ export function RelatedPosts({ posts }: RelatedPostsProps) {
       <CardContent className="space-y-4">
         {posts.map((post, index) => (
           <div key={post.id}>
-            <article className="group flex gap-3">
-              <ImagePlaceholder aspectRatio="square" className="w-20 shrink-0" />
+            <Link
+              href={postHref(post.slug)}
+              className="group flex gap-3 rounded-lg p-1 -m-1 transition-colors hover:bg-muted/50"
+            >
+              <ImagePlaceholder
+                aspectRatio="square"
+                src={post.imageUrl}
+                alt={post.title}
+                className="w-20 shrink-0"
+              />
               <div className="min-w-0 flex-1 space-y-1">
-                <h3 className="font-heading text-sm font-medium leading-snug">
-                  <Link
-                    href={postHref(post.slug)}
-                    className="line-clamp-2 transition-colors group-hover:text-muted-foreground"
-                  >
-                    {post.title}
-                  </Link>
+                <h3 className="line-clamp-2 font-heading text-sm font-medium leading-snug transition-colors group-hover:text-primary">
+                  {post.title}
                 </h3>
-                <PostMeta
-                  viewCount={post.viewCount}
-                  commentCount={post.commentCount}
-                  size="sm"
-                />
+                <p className="text-xs text-muted-foreground">
+                  {post.category} · {formatDate(post.publishedAt)}
+                </p>
               </div>
-            </article>
+            </Link>
             {index < posts.length - 1 ? <Separator className="mt-4" /> : null}
           </div>
         ))}

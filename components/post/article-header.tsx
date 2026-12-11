@@ -1,6 +1,5 @@
 import { Clock } from "lucide-react";
 
-import { PostMeta } from "@/components/home/post-meta";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
 import type { PostDetail } from "@/lib/types/post";
@@ -27,7 +26,6 @@ export function ArticleHeader({ post }: ArticleHeaderProps) {
           {post.readMinutes} min read
         </span>
       </div>
-      <PostMeta viewCount={post.viewCount} commentCount={post.commentCount} />
     </header>
   );
 }

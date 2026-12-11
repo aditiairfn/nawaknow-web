@@ -70,8 +70,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    setUser(readStoredUser());
-    setIsReady(true);
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setUser(readStoredUser());
+      setIsReady(true);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const login = useCallback((username: string, password: string) => {

@@ -4,46 +4,45 @@ import Link from "next/link";
 import { StaticPage } from "@/components/layout/static-page";
 
 export const metadata: Metadata = {
-  title: "About | Northline",
+  title: "About | Nawaknow Media",
   description:
-    "Learn about Northline — independent magazine-style reporting and the team behind the platform.",
+    "Nawaknow, under PT. Danawa Dalu Kreasi, is an Indonesian online music media platform dedicated to promoting local musicians and live music culture.",
 };
 
 export default function AboutPage() {
   return (
     <StaticPage
-      title="About Northline"
-      description="Independent reporting on culture, cities, and the ideas shaping how we live."
+      title="About Nawaknow"
+      description="Supporting the growth of Indonesian musicians and local music culture."
     >
       <p className="text-foreground">
-        Northline is an editorial magazine demo built to explore how modern
-        news and culture sites can feel fast, readable, and trustworthy on the web.
+        <strong>Nawaknow</strong>, under the umbrella of{" "}
+        <strong>PT. Danawa Dalu Kreasi</strong>, is an online music media platform
+        dedicated to the promotion and development of Indonesian musicians. We provide
+        a strategic platform to introduce musical works and support the growth of the
+        local music industry.
       </p>
       <p>
-        We cover urbanism, media, travel, science, and everyday culture—with room for
-        long-form stories, trending sidebars, and thoughtful comment threads once the
-        full backend is connected.
+        Through editorial storytelling, weekly gig guides (
+        <strong className="font-medium text-foreground">Pendar Panggung Lokal</strong>
+        ), new release highlights, and festival coverage, we connect emerging and
+        established local artists with audiences, promoters, and creative partners
+        across Indonesia.
       </p>
       <p>
-        This project is a <strong className="font-medium text-foreground">portfolio full-stack build</strong> by{" "}
-        <a
-          href="https://github.com/MiladJoodi"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-medium text-foreground underline-offset-4 hover:underline"
+        Looking for media partnership, press coverage, or submitting your latest single
+        or showcase press release? Visit our{" "}
+        <Link
+          href="/contact"
+          className="font-medium text-primary underline-offset-4 hover:underline"
         >
-          Milad Joodi
-        </a>
-        , focused on Next.js, TypeScript, and a clear path to Prisma, PostgreSQL, and
-        REST APIs for posts, views, and comments.
-      </p>
-      <p>
-        Have a question or want to collaborate? Visit the{" "}
-        <Link href="/contact" className="font-medium text-foreground underline-offset-4 hover:underline">
-          Contact
+          Contact &amp; Work With Us
         </Link>{" "}
         page—or explore the latest stories on the{" "}
-        <Link href="/" className="font-medium text-foreground underline-offset-4 hover:underline">
+        <Link
+          href="/"
+          className="font-medium text-primary underline-offset-4 hover:underline"
+        >
           homepage
         </Link>
         .

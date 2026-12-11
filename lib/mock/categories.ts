@@ -12,57 +12,43 @@ function getDeletedCategorySlugs(): Set<string> {
   return new Set(readStorageList(DEMO_DELETED_CATEGORIES_STORAGE_KEY));
 }
 
-/** Static category seed data */
+/** Static category seed data — Nawaknow Media Programs */
 export const MOCK_CATEGORIES: Category[] = [
   {
-    slug: "urbanism",
-    name: "Urbanism",
-    description: "Cities, public space, and how we live together downtown.",
+    slug: "pendar-panggung-lokal",
+    name: "Pendar Panggung Lokal",
+    description:
+      "Panduan jadwal konser, showcase intim, dan festival musik mingguan di Indonesia.",
   },
   {
-    slug: "media",
-    name: "Media",
-    description: "Newsrooms, platforms, and the future of reporting.",
+    slug: "nawrelease",
+    name: "NawRELEASE!",
+    description:
+      "Rilis mingguan untuk memperkenalkan single, EP, dan album terbaru musisi lokal maupun internasional.",
   },
   {
-    slug: "travel",
-    name: "Travel",
-    description: "Slow trips, regional food, and itineraries worth taking.",
+    slug: "nawave",
+    name: "NAWAVE",
+    description:
+      "Sorotan industri musik, profil musisi pendatang baru, isu hak cipta, dan tren kultur pop.",
   },
   {
-    slug: "culture",
-    name: "Culture",
-    description: "Games, film, music, and the ideas behind pop moments.",
+    slug: "nawloops",
+    name: "NawLOOPS",
+    description:
+      "Kurasi potongan lirik ikonik dan kutipan lagu pilihan dari skena musik Indonesia.",
   },
   {
-    slug: "science",
-    name: "Science",
-    description: "Data, climate, and making complex topics readable.",
+    slug: "nawaknow-news",
+    name: "NawaKNOW News",
+    description:
+      "Berita musik terkini, kabar tur musisi, dan dinamika panggung konser tanah air.",
   },
   {
-    slug: "food",
-    name: "Food",
-    description: "Home kitchens, experiments, and what people are cooking.",
-  },
-  {
-    slug: "business",
-    name: "Business",
-    description: "Work, policy, and how organizations actually operate.",
-  },
-  {
-    slug: "arts",
-    name: "Arts",
-    description: "Photography, design, and creative practice in the wild.",
-  },
-  {
-    slug: "politics",
-    name: "Politics",
-    description: "Elections, civic life, and power at the local level.",
-  },
-  {
-    slug: "style",
-    name: "Style",
-    description: "Fashion, taste, and the rituals of everyday dress.",
+    slug: "festival-live",
+    name: "Festival & Live",
+    description:
+      "Liputan langsung, rekap festival besar, dan momen terbaik dari panggung ke panggung.",
   },
 ];
 

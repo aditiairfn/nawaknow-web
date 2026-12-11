@@ -37,17 +37,24 @@ export function PostEditorForm({
   const [featured, setFeatured] = useState(false);
 
   useEffect(() => {
-    const names = getCategoryNamesMerged();
-    setCategoryOptions(names);
-    setCategory((current) => {
-      if (names.includes(current)) {
-        return current;
-      }
-      if (initialCategory && names.includes(initialCategory)) {
-        return initialCategory;
-      }
-      return names[0] ?? current;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const names = getCategoryNamesMerged();
+      setCategoryOptions(names);
+      setCategory((current) => {
+        if (names.includes(current)) {
+          return current;
+        }
+        if (initialCategory && names.includes(initialCategory)) {
+          return initialCategory;
+        }
+        return names[0] ?? current;
+      });
     });
+    return () => {
+      active = false;
+    };
   }, [initialCategory]);
 
   useEffect(() => {
@@ -55,23 +62,30 @@ export function PostEditorForm({
       return;
     }
 
-    if (isAuthor && user) {
-      setAuthor(user.name);
-      setAuthorOptions([user.name]);
-      return;
-    }
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      if (isAuthor && user) {
+        setAuthor(user.name);
+        setAuthorOptions([user.name]);
+        return;
+      }
 
-    const names = getAllAuthorsMerged().map((a) => a.name);
-    setAuthorOptions(names);
-    setAuthor((current) => {
-      if (names.includes(current)) {
-        return current;
-      }
-      if (names.includes(initialAuthor)) {
-        return initialAuthor;
-      }
-      return names[0] ?? current;
+      const names = getAllAuthorsMerged().map((a) => a.name);
+      setAuthorOptions(names);
+      setAuthor((current) => {
+        if (names.includes(current)) {
+          return current;
+        }
+        if (names.includes(initialAuthor)) {
+          return initialAuthor;
+        }
+        return names[0] ?? current;
+      });
     });
+    return () => {
+      active = false;
+    };
   }, [initialAuthor, isAuthor, user, authReady]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {

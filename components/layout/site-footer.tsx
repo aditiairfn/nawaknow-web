@@ -1,102 +1,159 @@
+import Image from "next/image";
 import Link from "next/link";
+import { ArrowUpRight, Mail } from "lucide-react";
 
 import { Separator } from "@/components/ui/separator";
 
-const authorLinks = [
-  { href: "https://www.linkedin.com/in/joodi/", label: "LinkedIn" },
-  {
-    href: "https://github.com/MiladJoodi/magazine-cms-fullstack",
-    label: "Source code",
-  },
+const programLinks = [
+  { href: "/categories/nawrelease", label: "NawRELEASE!" },
+  { href: "/categories/pendar-panggung-lokal", label: "Pendar Panggung Lokal" },
+  { href: "/categories/nawave", label: "NAWAVE" },
+  { href: "/categories/nawloops", label: "NawLOOPS" },
+  { href: "/categories/nawaknow-news", label: "NawaKNOW News" },
+  { href: "/categories/festival-live", label: "Festival & Live" },
 ];
 
-const footerLinks = [
-  { href: "/about", label: "About" },
+const companyLinks = [
+  { href: "/about", label: "About Nawaknow" },
+  { href: "/work-with-us", label: "Work With Us" },
+  { href: "/advertise", label: "Advertise" },
+  { href: "/press", label: "Press & Submissions" },
   { href: "/contact", label: "Contact" },
-  { href: "/categories", label: "Categories" },
-  { href: "#", label: "Privacy" },
-  { href: "#", label: "Terms" },
+];
+
+const legalLinks = [
+  { href: "/privacy-policy", label: "Privacy Policy" },
+  { href: "/cookie-notice", label: "Cookie Notice" },
+  { href: "/terms-of-use", label: "Terms Of Use" },
+  { href: "/cookie-settings", label: "Cookie Settings" },
 ];
 
 export function SiteFooter() {
   return (
-    <footer className="mt-auto border-t bg-muted/30">
-      <div className="mx-auto max-w-7xl px-4 py-10">
-        <div className="flex flex-col gap-8 sm:flex-row sm:items-start sm:justify-between">
-          <div className="max-w-sm space-y-2">
-            <p className="font-heading text-lg font-semibold">Northline</p>
-            <p className="text-sm text-muted-foreground">
-              Independent reporting on culture, cities, and the ideas shaping how we
-              live. Stories worth your attention.
+    <footer className="mt-auto border-t-2 border-primary bg-card/60">
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:py-14">
+        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
+          {/* Brand Column */}
+          <div className="space-y-5 lg:col-span-5">
+            <Link
+              href="/"
+              className="inline-block transition-opacity hover:opacity-90"
+              aria-label="Nawaknow Media"
+            >
+              <Image
+                src="/images/nawaknow-logo-white.png"
+                alt="Nawaknow Media"
+                width={264}
+                height={28}
+                style={{ width: "auto" }}
+                className="h-7 object-contain"
+              />
+            </Link>
+            <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+              Nawaknow, under the umbrella of{" "}
+              <span className="font-medium text-foreground">
+                PT. Danawa Dalu Kreasi
+              </span>
+              , is an online music media platform dedicated to the promotion and
+              development of Indonesian musicians—introducing musical works and
+              supporting the growth of the local music industry.
             </p>
-          </div>
-
-          <nav className="flex flex-wrap gap-x-6 gap-y-2" aria-label="Footer">
-            {footerLinks.map((link) => (
-              <Link
-                key={link.label}
-                href={link.href}
-                className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-        <Separator className="my-6" />
-        <div className="flex flex-col items-center gap-3 text-center text-xs text-muted-foreground sm:items-start sm:text-left">
-          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 sm:justify-start">
-            <span>
-              Made with{" "}
-              <span className="text-red-500" aria-hidden>
-                ♥
-              </span>{" "}
-              by{" "}
+            <div className="flex flex-wrap gap-2.5 pt-1">
               <a
-                href="https://github.com/MiladJoodi"
+                href="https://www.instagram.com/nawaknow/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-medium transition-colors hover:text-foreground"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
               >
-                Milad Joodi
+                Instagram @nawaknow
+                <ArrowUpRight className="size-3.5" aria-hidden />
               </a>
-            </span>
-            <span className="hidden text-muted-foreground/50 sm:inline" aria-hidden>
-              ·
-            </span>
-            <nav
-              className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 sm:justify-start"
-              aria-label="Author links"
-            >
-              {authorLinks.map((link, index) => (
-                <span key={link.label} className="inline-flex items-center gap-3">
-                  {index > 0 ? (
-                    <span className="text-muted-foreground/50" aria-hidden>
-                      ·
-                    </span>
-                  ) : null}
-                  <a
+              <a
+                href="https://www.tiktok.com/@nawaknow"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                TikTok @nawaknow
+                <ArrowUpRight className="size-3.5" aria-hidden />
+              </a>
+              <a
+                href="mailto:nawaknow.id@gmail.com"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                <Mail className="size-3.5" aria-hidden />
+                nawaknow.id@gmail.com
+              </a>
+            </div>
+          </div>
+
+          {/* Programs Column */}
+          <div className="space-y-3 lg:col-span-3">
+            <h2 className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
+              Programs
+            </h2>
+            <ul className="space-y-2.5 text-sm text-muted-foreground">
+              {programLinks.map((link) => (
+                <li key={link.href}>
+                  <Link
                     href={link.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="transition-colors hover:text-foreground"
+                    className="transition-colors hover:text-primary"
                   >
                     {link.label}
-                  </a>
-                </span>
+                  </Link>
+                </li>
               ))}
-            </nav>
+            </ul>
           </div>
+
+          {/* Company & Partnership Column */}
+          <div className="space-y-3 lg:col-span-2">
+            <h2 className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
+              Nawaknow
+            </h2>
+            <ul className="space-y-2.5 text-sm text-muted-foreground">
+              {companyLinks.map((link) => (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    className="transition-colors hover:text-primary"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Legal Column */}
+          <div className="space-y-3 lg:col-span-2">
+            <h2 className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
+              Legal
+            </h2>
+            <ul className="space-y-2.5 text-sm text-muted-foreground">
+              {legalLinks.map((link) => (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    className="transition-colors hover:text-primary"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <Separator className="my-8" />
+
+        <div className="flex flex-col items-center justify-between gap-3 text-center text-xs text-muted-foreground sm:flex-row sm:text-left">
           <p>
-            © {new Date().getFullYear()}{" "}
-            <a
-              href="https://github.com/MiladJoodi/magazine-cms-fullstack"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="transition-colors hover:text-foreground"
-            >
-              magazine-cms-fullstack
-            </a>
+            © {new Date().getFullYear()} Nawaknow Media — PT. Danawa Dalu Kreasi.
+            All rights reserved.
+          </p>
+          <p className="font-medium uppercase tracking-wider text-muted-foreground/80">
+            Indonesia Independent Music &amp; Culture Media
           </p>
         </div>
       </div>

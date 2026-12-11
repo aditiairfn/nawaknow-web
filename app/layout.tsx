@@ -1,31 +1,61 @@
 import type { Metadata } from "next";
-import { Fraunces, Newsreader, Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({
-  variable: "--font-sans",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-const fraunces = Fraunces({
+const apfelGrotezk = localFont({
+  src: [
+    {
+      path: "../public/fonts/ApfelGrotezk-Regular.woff2",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "../public/fonts/ApfelGrotezk-Mittel.woff2",
+      weight: "500",
+      style: "normal",
+    },
+    {
+      path: "../public/fonts/ApfelGrotezk-Fett.woff2",
+      weight: "700",
+      style: "normal",
+    },
+    {
+      path: "../public/fonts/ApfelGrotezk-Satt.woff2",
+      weight: "800",
+      style: "normal",
+    },
+  ],
   variable: "--font-heading",
-  subsets: ["latin"],
   display: "swap",
 });
 
-const newsreader = Newsreader({
-  variable: "--font-serif",
-  subsets: ["latin"],
-  display: "swap",
-});
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") ||
+  (process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "http://localhost:3000");
 
 export const metadata: Metadata = {
-  title: "Northline | Stories on culture, cities, and ideas",
+  metadataBase: new URL(siteUrl),
+  title: "Nawaknow Media | Music, Culture & Pendar Panggung Lokal",
   description:
-    "Independent magazine-style reporting on culture, cities, media, and the ideas shaping how we live.",
+    "Media independen musik dan kultur di Indonesia — jadwal konser Pendar Panggung Lokal, liputan festival, dan kolaborasi kreatif.",
+  openGraph: {
+    siteName: "Nawaknow Media",
+    locale: "id_ID",
+    type: "website",
+    title: "Nawaknow Media | Music, Culture & Pendar Panggung Lokal",
+    description:
+      "Media independen musik dan kultur di Indonesia — jadwal konser Pendar Panggung Lokal, liputan festival, dan kolaborasi kreatif.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Nawaknow Media | Music, Culture & Pendar Panggung Lokal",
+    description:
+      "Media independen musik dan kultur di Indonesia — jadwal konser Pendar Panggung Lokal, liputan festival, dan kolaborasi kreatif.",
+  },
 };
 
 export default function RootLayout({
@@ -35,9 +65,15 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
-      className={`${plusJakarta.variable} ${fraunces.variable} ${newsreader.variable} h-full antialiased`}
+      lang="id"
+      className={`${apfelGrotezk.variable} dark h-full antialiased`}
     >
+      <head>
+        <link
+          rel="stylesheet"
+          href="https://api.fontshare.com/v2/css?f[]=switzer@300,400,500,600,700,800&display=swap"
+        />
+      </head>
       <body className="min-h-full flex flex-col">
         <Providers>{children}</Providers>
       </body>

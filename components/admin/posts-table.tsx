@@ -24,7 +24,13 @@ export function PostsTable() {
   }, []);
 
   useEffect(() => {
-    refresh();
+    let active = true;
+    queueMicrotask(() => {
+      if (active) refresh();
+    });
+    return () => {
+      active = false;
+    };
   }, [refresh]);
 
   if (posts.length === 0) {

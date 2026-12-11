@@ -4,17 +4,24 @@ import Link from "next/link";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getAllCategories, getAllPosts } from "@/lib/mock";
+import { getAllCategories } from "@/lib/mock";
+import { getRssMusicNews, getSheetPosts } from "@/lib/music-feed";
 import { categoryHref } from "@/lib/category-url";
 
+export const revalidate = 1800;
+
 export const metadata: Metadata = {
-  title: "Categories | Northline",
-  description: "Browse stories by topic — urbanism, culture, travel, and more.",
+  title: "Categories | Nawaknow Media",
+  description:
+    "Jelajahi rubrik Nawaknow Media—mulai dari rilisan musik, panggung lokal, sampai isu industri.",
 };
 
-export default function CategoriesPage() {
+export default async function CategoriesPage() {
   const categories = getAllCategories();
-  const posts = getAllPosts();
+  const [sheetPosts, rssItems] = await Promise.all([
+    getSheetPosts(),
+    getRssMusicNews(30),
+  ]);
 
   return (
     <>
@@ -26,16 +33,24 @@ export default function CategoriesPage() {
               Categories
             </h1>
             <p className="text-lg text-muted-foreground">
-              Explore Northline stories by topic—from cities and media to travel
-              and culture.
+              Rubrik dan program editorial Nawaknow Media—rilisan terbaru,
+              sorotan skena lokal, dan dinamika industri musik Indonesia.
             </p>
           </header>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {categories.map((category) => {
-              const count = posts.filter(
-                (post) => post.category === category.name
+              const sheetCount = sheetPosts.filter(
+                (post) =>
+                  post.category.trim().toLowerCase() ===
+                  category.name.trim().toLowerCase()
               ).length;
+              const rssCount = rssItems.filter(
+                (item) =>
+                  item.category.trim().toLowerCase() ===
+                  category.name.trim().toLowerCase()
+              ).length;
+              const count = sheetCount + rssCount;
 
               return (
                 <Link key={category.slug} href={categoryHref(category.slug)}>
@@ -50,7 +65,7 @@ export default function CategoriesPage() {
                         {category.description}
                       </p>
                       <p className="text-xs font-medium text-muted-foreground">
-                        {count} {count === 1 ? "story" : "stories"}
+                        {count} {count === 1 ? "item" : "items"}
                       </p>
                     </CardContent>
                   </Card>

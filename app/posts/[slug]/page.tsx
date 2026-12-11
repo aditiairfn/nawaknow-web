@@ -6,18 +6,13 @@ import { Sidebar } from "@/components/home/sidebar";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { ArticleBody } from "@/components/post/article-body";
-import { ArticleCommentsSection } from "@/components/post/article-comments-section";
 import { ArticleHeader } from "@/components/post/article-header";
 import { PostBackLink } from "@/components/post/post-back-link";
 import { RelatedPosts } from "@/components/post/related-posts";
-import { Separator } from "@/components/ui/separator";
-import {
-  getAllPostSlugs,
-  getCommentsForPost,
-  getPostBySlug,
-  getRelatedPosts,
-  getTrendingPosts,
-} from "@/lib/mock";
+import { getAllPostSlugs, getPostBySlug } from "@/lib/mock";
+import { getSheetPostBySlug, getSheetPosts } from "@/lib/music-feed";
+
+export const revalidate = 1800;
 
 type PostPageProps = {
   params: Promise<{ slug: string }>;
@@ -31,29 +26,54 @@ export async function generateMetadata({
   params,
 }: PostPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const post = getPostBySlug(slug);
+  const post = getPostBySlug(slug) ?? (await getSheetPostBySlug(slug));
 
   if (!post) {
     return { title: "Post not found" };
   }
 
+  const images = post.imageUrl
+    ? [{ url: post.imageUrl, width: 1200, height: 630, alt: post.title }]
+    : undefined;
+
   return {
-    title: `${post.title} | Northline`,
+    title: `${post.title} | Nawaknow Media`,
     description: post.excerpt,
+    openGraph: {
+      type: "article",
+      title: post.title,
+      description: post.excerpt,
+      siteName: "Nawaknow Media",
+      locale: "id_ID",
+      publishedTime: post.publishedAt,
+      authors: [post.author],
+      section: post.category,
+      ...(images ? { images } : {}),
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: post.title,
+      description: post.excerpt,
+      ...(post.imageUrl ? { images: [post.imageUrl] } : {}),
+    },
   };
 }
 
 export default async function PostPage({ params }: PostPageProps) {
   const { slug } = await params;
-  const post = getPostBySlug(slug);
+  const post = getPostBySlug(slug) ?? (await getSheetPostBySlug(slug));
 
   if (!post) {
     notFound();
   }
 
-  const related = getRelatedPosts(slug, 4);
-  const trending = getTrendingPosts(5).filter((item) => item.slug !== slug);
-  const comments = getCommentsForPost(slug, 5);
+  const allSheetPosts = await getSheetPosts();
+  const others = allSheetPosts.filter((item) => item.slug !== slug);
+  const related = [
+    ...others.filter((item) => item.category === post.category),
+    ...others.filter((item) => item.category !== post.category),
+  ].slice(0, 4);
+  const trending = others.slice(0, 4);
 
   return (
     <>
@@ -67,26 +87,22 @@ export default async function PostPage({ params }: PostPageProps) {
           <div className="mx-auto max-w-7xl px-4 pb-10">
             <div className="mx-auto max-w-3xl space-y-8">
               <ArticleHeader post={post} />
-              <ImagePlaceholder aspectRatio="wide" />
+              <ImagePlaceholder
+                aspectRatio="wide"
+                src={post.imageUrl}
+                alt={post.title}
+              />
               <ArticleBody post={post} />
             </div>
           </div>
         </article>
 
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 lg:grid-cols-3">
-          <div className="space-y-10 lg:col-span-2">
-            <Separator />
-            <div className="mx-auto max-w-3xl">
-              <ArticleCommentsSection
-                postSlug={slug}
-                initialComments={comments}
-                totalCount={post.commentCount}
-              />
-            </div>
+          <div className="lg:col-span-2">
+            <RelatedPosts posts={related} />
           </div>
           <aside className="space-y-6">
-            <RelatedPosts posts={related} />
-            <Sidebar trending={trending.slice(0, 4)} />
+            <Sidebar trending={trending} />
           </aside>
         </div>
       </main>
