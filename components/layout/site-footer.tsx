@@ -114,7 +114,7 @@ export function SiteFooter() {
           </div>
 
           {/* 2 Balanced Link Columns */}
-          <div className="grid grid-cols-2 gap-8 lg:col-span-4">
+          <div className="order-3 grid grid-cols-2 gap-8 lg:order-2 lg:col-span-4">
             <div className="space-y-3">
               <h2 className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
                 Editorial
@@ -153,7 +153,7 @@ export function SiteFooter() {
           </div>
 
           {/* Newsletter Column */}
-          <div className="lg:col-span-4">
+          <div className="order-2 lg:order-3 lg:col-span-4">
             <FooterSubscribeForm />
           </div>
         </div>

@@ -587,15 +587,21 @@ const RELEASE_TITLE_PATTERN =
   /\b(single|album|ep|mini\s+album|lagu\s+baru|rilis|music\s+video|video\s+musik|mv|debut|track|remix)\b/i;
 const STAGE_TITLE_PATTERN =
   /\b(konser|gigs?|festival|fest|tur\b|tour\b|showcase|lineup|line-up|tiket|ticket|panggung|jadwal\s+manggung|live\s+in)\b/i;
+const NEWS_TITLE_PATTERN =
+  /\b(meninggal|wafat|tutup\s+usia|berpulang|duka|died|dies|passed\s+away|obituary|mengenang|penghargaan|award|grammy|bubar|hiatus|gugatan|sengketa)\b/i;
 
 function normalizeFeedCategory(
   rawCategory: string,
   title: string,
   isCurated: boolean
 ): string {
+  if (NEWS_TITLE_PATTERN.test(title)) {
+    return "News";
+  }
+
   const key = rawCategory.trim().toLowerCase();
 
-  let canonical = "Releases";
+  let canonical = "News";
   if (
     key.includes("panggung") ||
     key.includes("pendar") ||

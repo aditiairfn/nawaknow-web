@@ -54,6 +54,12 @@ function detectCategory_(title, body, fallback) {
   const titleText = String(title || "").toLowerCase();
   const leadText = String(body || "").slice(0, 350).toLowerCase();
 
+  const newsPriorityPattern =
+    /\b(meninggal|wafat|tutup\s+usia|berpulang|duka|died|dies|passed\s+away|obituary|mengenang|penghargaan|award|grammy|bubar|hiatus|gugatan|sengketa|wawancara|interview)\b/i;
+  if (newsPriorityPattern.test(titleText)) {
+    return "NawaKNOW News";
+  }
+
   const releasePattern =
     /\b(rilis|merilis|single|singel|album|ep|mini\s+album|lagu\s+baru|debut|meluncurkan|video\s+klip|musik\s+video|music\s+video|mv|track|remix)\b/i;
   const stagePattern =
@@ -64,6 +70,9 @@ function detectCategory_(title, body, fallback) {
   }
   if (releasePattern.test(titleText)) {
     return "NawRELEASE!";
+  }
+  if (newsPriorityPattern.test(leadText)) {
+    return "NawaKNOW News";
   }
   if (stagePattern.test(leadText) && !releasePattern.test(leadText)) {
     return "Pendar Panggung Lokal";
