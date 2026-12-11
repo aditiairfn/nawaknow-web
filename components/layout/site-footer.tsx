@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Mail } from "lucide-react";
 
+import { FooterSubscribeForm } from "@/components/layout/footer-subscribe-form";
 import { Separator } from "@/components/ui/separator";
 
 const editorialLinks = [
@@ -110,6 +111,7 @@ export function SiteFooter() {
                 <Mail className="size-4" aria-hidden />
               </a>
             </div>
+            <FooterSubscribeForm />
           </div>
 
           {/* 2 Balanced Link Columns */}
