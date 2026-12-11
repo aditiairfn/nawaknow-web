@@ -288,7 +288,7 @@ function tokenizeRichWords(input: string): RichWord[] {
 
 function getSwitzerFont(word: RichWord, fontSize: number): string {
   const style = word.italic ? "italic" : "normal";
-  const weight = word.bold ? "700" : "500";
+  const weight = word.bold ? "700" : "400";
   return `${style} ${weight} ${fontSize}px "NawaSwitzer", system-ui, sans-serif`;
 }
 
@@ -314,7 +314,7 @@ function measureAndDrawRichSwitzer(
   let currentLine: RichWord[] = [];
   let currentWidth = 0;
 
-  ctx.font = `500 ${fontSize}px "NawaSwitzer", system-ui, sans-serif`;
+  ctx.font = `400 ${fontSize}px "NawaSwitzer", system-ui, sans-serif`;
   const spaceWidth = ctx.measureText(" ").width;
 
   for (const word of words) {
