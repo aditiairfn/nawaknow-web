@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import Script from "next/script";
 
 import { Providers } from "@/components/providers";
 import "./globals.css";
@@ -37,8 +38,13 @@ const siteUrl =
     ? `https://${process.env.VERCEL_URL}`
     : "http://localhost:3000");
 
+const adsenseClientId = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID?.trim();
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
+  ...(adsenseClientId
+    ? { other: { "google-adsense-account": adsenseClientId } }
+    : {}),
   title: "Nawaknow Media | Music, Culture & Pendar Panggung Lokal",
   description:
     "Media independen musik dan kultur di Indonesia — jadwal konser Pendar Panggung Lokal, liputan festival, dan kolaborasi kreatif.",
@@ -75,6 +81,15 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col">
+        {adsenseClientId ? (
+          <Script
+            id="adsense-init"
+            async
+            strategy="afterInteractive"
+            src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsenseClientId}`}
+            crossOrigin="anonymous"
+          />
+        ) : null}
         <Providers>{children}</Providers>
       </body>
     </html>

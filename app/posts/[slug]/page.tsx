@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { HybridAdBanner } from "@/components/ads/hybrid-ad-banner";
 import { ImagePlaceholder } from "@/components/home/image-placeholder";
 import { Sidebar } from "@/components/home/sidebar";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -93,6 +94,11 @@ export default async function PostPage({ params }: PostPageProps) {
                 alt={post.title}
               />
               <ArticleBody post={post} />
+              <HybridAdBanner
+                placement="article"
+                adsenseSlot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE}
+                adsenseFormat="auto"
+              />
             </div>
           </div>
         </article>

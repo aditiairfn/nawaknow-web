@@ -2,6 +2,7 @@ const SHEET_NAME = "WebFeed";
 const KURASI_WEB_SHEET_NAME = "KurasiWeb";
 const DRAFT_SHEET_NAME = "DraftKurasi";
 const SUBSCRIBERS_SHEET_NAME = "Subscribers";
+const ADS_SHEET_NAME = "Ads";
 const COVER_FOLDER_NAME = "Nawaknow Public Press Covers";
 const GMAIL_QUERY =
   'in:anywhere -in:trash (subject:"Nowuknow_" OR subject:"Press Release" OR subject:"Siaran Pers" OR subject:"Rilis" OR subject:"Media Partner") newer_than:30d';
@@ -18,6 +19,7 @@ function onOpen() {
     .addItem("Terbitkan Draft (Status = PUBLISH)", "publishApprovedDrafts")
     .addSeparator()
     .addItem("Sinkronkan Email PR Sekarang", "syncPressReleasesFromGmail")
+    .addItem("Siapkan Tab Iklan (Ads)", "setupAdsSheet_")
     .addToUi();
 }
 
@@ -548,6 +550,27 @@ function backfillExistingRows() {
       sheet.getRange(idx + 2, 9).setValue(imageUrl);
     } catch (e) {}
   });
+}
+
+function setupAdsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(ADS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(ADS_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["Active", "Placement", "Title", "ImageUrl", "TargetUrl", "Badge"]);
+    const activeRule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(["YES", "NO"], true)
+      .build();
+    sheet.getRange("A2:A100").setDataValidation(activeRule);
+
+    const placementRule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(["home", "sidebar", "article", "all"], true)
+      .build();
+    sheet.getRange("B2:B100").setDataValidation(placementRule);
+  }
+  return sheet;
 }
 
 function setupSubscribersSheet_() {

@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { HybridAdBanner } from "@/components/ads/hybrid-ad-banner";
 import { TrendingItem } from "@/components/home/trending-item";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -55,6 +56,12 @@ export function Sidebar({ trending, className }: SidebarProps) {
           </div>
         </CardContent>
       </Card>
+
+      <HybridAdBanner
+        placement="sidebar"
+        adsenseSlot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_SIDEBAR}
+        adsenseFormat="rectangle"
+      />
     </aside>
   );
 }
