@@ -5,12 +5,13 @@ import { NextResponse } from "next/server";
 export const SESSION_COOKIE_NAME = "nawaknow_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
-export type SessionRole = "admin" | "author";
+export type SessionRole = "admin" | "author" | "reader";
 
 export type SessionUser = {
   username: string;
   name: string;
   role: SessionRole;
+  email?: string;
 };
 
 type SessionPayload = SessionUser & {
@@ -78,7 +79,9 @@ export function verifySessionToken(token: string | undefined): SessionUser | nul
     if (
       typeof parsed.username !== "string" ||
       typeof parsed.name !== "string" ||
-      (parsed.role !== "admin" && parsed.role !== "author") ||
+      (parsed.role !== "admin" &&
+        parsed.role !== "author" &&
+        parsed.role !== "reader") ||
       typeof parsed.exp !== "number"
     ) {
       return null;
@@ -92,6 +95,7 @@ export function verifySessionToken(token: string | undefined): SessionUser | nul
       username: parsed.username,
       name: parsed.name,
       role: parsed.role,
+      ...(typeof parsed.email === "string" ? { email: parsed.email } : {}),
     };
   } catch {
     return null;

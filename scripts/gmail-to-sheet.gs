@@ -1,6 +1,7 @@
 const SHEET_NAME = "WebFeed";
 const KURASI_WEB_SHEET_NAME = "KurasiWeb";
 const DRAFT_SHEET_NAME = "DraftKurasi";
+const SUBSCRIBERS_SHEET_NAME = "Subscribers";
 const COVER_FOLDER_NAME = "Nawaknow Public Press Covers";
 const GMAIL_QUERY =
   'in:anywhere -in:trash (subject:"Nowuknow_" OR subject:"Press Release" OR subject:"Siaran Pers" OR subject:"Rilis" OR subject:"Media Partner") newer_than:30d';
@@ -547,6 +548,58 @@ function backfillExistingRows() {
       sheet.getRange(idx + 2, 9).setValue(imageUrl);
     } catch (e) {}
   });
+}
+
+function setupSubscribersSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SUBSCRIBERS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SUBSCRIBERS_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["SubscribedAt", "Name", "Email", "Source"]);
+  }
+  return sheet;
+}
+
+function doPost(e) {
+  try {
+    const payload = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+    const email = String(payload.email || "").trim().toLowerCase();
+    const name = String(payload.name || "").trim();
+    const source = String(payload.source || "google-oauth").trim();
+    const subscribedAt = String(payload.subscribedAt || new Date().toISOString());
+
+    if (!email) {
+      return ContentService.createTextOutput(
+        JSON.stringify({ ok: false, error: "missing_email" })
+      ).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    const sheet = setupSubscribersSheet_();
+    const lastRow = sheet.getLastRow();
+    const existingEmails = new Set(
+      lastRow > 1
+        ? sheet
+            .getRange(2, 3, lastRow - 1, 1)
+            .getValues()
+            .flat()
+            .map((v) => String(v || "").trim().toLowerCase())
+        : []
+    );
+
+    if (!existingEmails.has(email)) {
+      sheet.appendRow([subscribedAt, name || email.split("@")[0], email, source]);
+    }
+
+    return ContentService.createTextOutput(
+      JSON.stringify({ ok: true })
+    ).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(
+      JSON.stringify({ ok: false, error: String(err) })
+    ).setMimeType(ContentService.MimeType.JSON);
+  }
 }
 
 function removeDuplicateRows() {

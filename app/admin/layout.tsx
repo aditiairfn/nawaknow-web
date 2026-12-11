@@ -9,7 +9,7 @@ export default async function AdminLayout({
   children: React.ReactNode;
 }) {
   const session = await getSessionFromCookies();
-  if (!session) {
+  if (!session || (session.role !== "admin" && session.role !== "author")) {
     redirect("/login");
   }
 
