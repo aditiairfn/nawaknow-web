@@ -564,56 +564,49 @@ function rewriteNewsWithClario_(prompt, diagOut) {
   return null;
 }
 
-function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName, diagOut) {
-  const prompt = buildRewritePrompt_(rawTitle, rawBody, sourceName);
+function rewriteNewsWithGroq_(prompt, diagOut) {
+  const props = PropertiesService.getScriptProperties();
+  const groqKey = props.getProperty("GROQ_API_KEY");
+  if (!groqKey) return null;
 
-  const clarioRes = rewriteNewsWithClario_(prompt, diagOut);
-  if (clarioRes) return clarioRes;
+  const customModel = (props.getProperty("GROQ_MODEL") || "").trim();
+  const models = customModel
+    ? [customModel]
+    : ["qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"];
 
-  const apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
-  if (!apiKey) {
-    const noKeyMsg = "CLARIO_API_KEY / GEMINI_API_KEY kosong di Script Properties.";
-    Logger.log(noKeyMsg);
-    if (diagOut) diagOut.push(noKeyMsg);
-    return null;
-  }
-
-  const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
   for (let i = 0; i < models.length; i++) {
     try {
-      const endpoint =
-        "https://generativelanguage.googleapis.com/v1beta/models/" +
-        models[i] +
-        ":generateContent?key=" +
-        encodeURIComponent(apiKey.trim());
-
-      const res = UrlFetchApp.fetch(endpoint, {
+      const res = UrlFetchApp.fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "post",
         contentType: "application/json",
+        headers: { Authorization: "Bearer " + groqKey.trim() },
         muteHttpExceptions: true,
         payload: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
+          model: models[i],
+          messages: [{ role: "user", content: prompt }],
+          temperature: 0.4,
         }),
       });
       const code = res.getResponseCode();
       if (code !== 200) {
-        const msg = "Gemini " + models[i] + " HTTP " + code + ": " + res.getContentText().slice(0, 200);
+        const msg = "Groq " + models[i] + " HTTP " + code + ": " + res.getContentText().slice(0, 200);
         Logger.log(msg);
         if (diagOut) diagOut.push(msg);
         continue;
       }
       const data = JSON.parse(res.getContentText() || "{}");
-      const part =
-        data.candidates &&
-        data.candidates[0] &&
-        data.candidates[0].content &&
-        data.candidates[0].content.parts &&
-        data.candidates[0].content.parts[0];
-      const parsed = parseRewriteJson_(part && part.text);
+      const content =
+        data.choices &&
+        data.choices[0] &&
+        data.choices[0].message &&
+        data.choices[0].message.content;
+      const parsed = parseRewriteJson_(content);
       if (parsed) return parsed;
+      const parseMsg = "Groq " + models[i] + " JSON invalid: " + String(content || "").slice(0, 150);
+      Logger.log(parseMsg);
+      if (diagOut) diagOut.push(parseMsg);
     } catch (e) {
-      const errMsg = "Gemini " + models[i] + " error: " + e;
+      const errMsg = "Groq " + models[i] + " error: " + e;
       Logger.log(errMsg);
       if (diagOut) diagOut.push(errMsg);
     }
@@ -621,34 +614,78 @@ function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName, diagOut) {
   return null;
 }
 
+function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName, diagOut) {
+  const prompt = buildRewritePrompt_(rawTitle, rawBody, sourceName);
+  const apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
+
+  if (apiKey) {
+    const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+    for (let i = 0; i < models.length; i++) {
+      try {
+        const endpoint =
+          "https://generativelanguage.googleapis.com/v1beta/models/" +
+          models[i] +
+          ":generateContent?key=" +
+          encodeURIComponent(apiKey.trim());
+
+        const res = UrlFetchApp.fetch(endpoint, {
+          method: "post",
+          contentType: "application/json",
+          muteHttpExceptions: true,
+          payload: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
+          }),
+        });
+        const code = res.getResponseCode();
+        if (code !== 200) {
+          const msg = "Gemini " + models[i] + " HTTP " + code + ": " + res.getContentText().slice(0, 200);
+          Logger.log(msg);
+          if (diagOut) diagOut.push(msg);
+          continue;
+        }
+        const data = JSON.parse(res.getContentText() || "{}");
+        const part =
+          data.candidates &&
+          data.candidates[0] &&
+          data.candidates[0].content &&
+          data.candidates[0].content.parts &&
+          data.candidates[0].content.parts[0];
+        const parsed = parseRewriteJson_(part && part.text);
+        if (parsed) return parsed;
+      } catch (e) {
+        const errMsg = "Gemini " + models[i] + " error: " + e;
+        Logger.log(errMsg);
+        if (diagOut) diagOut.push(errMsg);
+      }
+    }
+  } else {
+    const noGeminiMsg = "GEMINI_API_KEY belum diisi.";
+    Logger.log(noGeminiMsg);
+    if (diagOut) diagOut.push(noGeminiMsg);
+  }
+
+  const groqRes = rewriteNewsWithGroq_(prompt, diagOut);
+  if (groqRes) return groqRes;
+
+  const clarioRes = rewriteNewsWithClario_(prompt, diagOut);
+  if (clarioRes) return clarioRes;
+
+  return null;
+}
+
 function testGeminiKey() {
   const props = PropertiesService.getScriptProperties();
   const keys = props.getKeys();
-  const clarioKey = props.getProperty("CLARIO_API_KEY");
   const geminiKey = props.getProperty("GEMINI_API_KEY");
+  const groqKey = props.getProperty("GROQ_API_KEY");
+  const clarioKey = props.getProperty("CLARIO_API_KEY");
   const diag = [
     "Keys terdaftar: [" + keys.join(", ") + "]",
-    "CLARIO_API_KEY: " + (clarioKey ? "ADA (" + clarioKey.trim().length + " char)" : "TIDAK ADA"),
     "GEMINI_API_KEY: " + (geminiKey ? "ADA (" + geminiKey.trim().length + " char)" : "TIDAK ADA"),
+    "GROQ_API_KEY: " + (groqKey ? "ADA (" + groqKey.trim().length + " char)" : "TIDAK ADA"),
+    "CLARIO_API_KEY: " + (clarioKey ? "ADA (" + clarioKey.trim().length + " char)" : "TIDAK ADA"),
   ];
-
-  if (clarioKey) {
-    try {
-      const mRes = UrlFetchApp.fetch("https://clariohub.id/v1/models", {
-        headers: { Authorization: "Bearer " + clarioKey.trim() },
-        muteHttpExceptions: true,
-      });
-      if (mRes.getResponseCode() === 200) {
-        const mJson = JSON.parse(mRes.getContentText() || "{}");
-        const ids = (mJson.data || []).map((m) => m.id).slice(0, 20);
-        diag.push("Model ClarioHub: " + ids.join(", "));
-      } else {
-        diag.push("ClarioHub /models HTTP " + mRes.getResponseCode() + ": " + mRes.getContentText().slice(0, 150));
-      }
-    } catch (e) {
-      diag.push("ClarioHub /models error: " + e);
-    }
-  }
 
   const res = rewriteNewsWithGemini_(
     "Mogwai Announce New Compilation Happy Tears",
@@ -657,6 +694,17 @@ function testGeminiKey() {
     diag
   );
   Logger.log((res ? "OK: " + JSON.stringify(res) : "GAGAL") + " | DIAG: " + diag.join(" || "));
+}
+
+function testGroqKey() {
+  const diag = [];
+  const prompt = buildRewritePrompt_(
+    "Mogwai Announce New Compilation Happy Tears",
+    "Scottish post-rock veterans Mogwai have announced a career-spanning compilation called Happy Tears, featuring a collaboration with Iggy Pop.",
+    "Stereogum"
+  );
+  const res = rewriteNewsWithGroq_(prompt, diag);
+  Logger.log((res ? "OK GROQ: " + JSON.stringify(res) : "GAGAL GROQ") + " | DIAG: " + diag.join(" || "));
 }
 
 function syncLocalRssToDrafts() {
