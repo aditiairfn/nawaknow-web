@@ -43,7 +43,7 @@ function onEdit(e) {
   if (e.range.getColumn() !== 1 || e.range.getRow() < 2) return;
 
   const val = String(e.value || "").trim().toUpperCase();
-  if (val === "PUBLISH" || val === "PUBLISHED" || e.range.getNumRows() > 1) {
+  if (val === "PUBLISH" || val === "PUBLISHED" || val === "SKIP" || val === "DRAFT" || e.range.getNumRows() > 1) {
     publishApprovedDrafts();
   }
 }
@@ -522,7 +522,7 @@ function syncLocalRssToDrafts() {
           if (rawTitleKey) knownTitles.add(rawTitleKey);
 
           draftSheet.appendRow([
-            "PUBLISHED",
+            "DRAFT",
             isoDate,
             title,
             excerpt,
@@ -561,12 +561,23 @@ function publishApprovedDrafts() {
       });
     }
 
+    const rowsToDeleteFromKurasi = [];
     const rows = draftSheet.getRange(2, 1, lastRow - 1, 10).getValues();
     rows.forEach((row, idx) => {
       const status = String(row[0] || "").trim().toUpperCase();
+      const msgId = String(row[7] || ("kurasi-" + Date.now() + "-" + idx)).trim();
+      const existingRowNum = existingRowById.get(msgId);
+
+      if (status === "SKIP" || status === "DRAFT") {
+        if (existingRowNum) {
+          rowsToDeleteFromKurasi.push(existingRowNum);
+          existingRowById.delete(msgId);
+        }
+        return;
+      }
+
       if (status !== "PUBLISH" && status !== "PUBLISHED") return;
 
-      const msgId = String(row[7] || ("kurasi-" + Date.now() + "-" + idx)).trim();
       const targetValues = [
         row[1] || new Date().toISOString(),
         row[2],
@@ -579,7 +590,6 @@ function publishApprovedDrafts() {
         row[9],
       ];
 
-      const existingRowNum = existingRowById.get(msgId);
       if (!existingRowNum) {
         kurasiSheet.appendRow(targetValues);
         existingRowById.set(msgId, kurasiSheet.getLastRow());
@@ -595,6 +605,10 @@ function publishApprovedDrafts() {
         draftSheet.getRange(idx + 2, 8).setValue(msgId);
       }
     });
+
+    rowsToDeleteFromKurasi
+      .sort((a, b) => b - a)
+      .forEach((rowNum) => kurasiSheet.deleteRow(rowNum));
   } finally {
     lock.releaseLock();
   }
