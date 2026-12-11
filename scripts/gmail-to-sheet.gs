@@ -522,7 +522,7 @@ function syncLocalRssToDrafts() {
           if (rawTitleKey) knownTitles.add(rawTitleKey);
 
           draftSheet.appendRow([
-            "DRAFT",
+            "PUBLISHED",
             isoDate,
             title,
             excerpt,
