@@ -8,8 +8,8 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata: Metadata = {
-  title: "Login | Northline",
-  description: "Sign in to the Northline CMS (demo).",
+  title: "Login | Nawaknow Media",
+  description: "Sign in to Nawaknow Media.",
 };
 
 export default function LoginPage() {
@@ -21,20 +21,20 @@ export default function LoginPage() {
           <CardHeader>
             <CardTitle className="font-heading text-2xl">Sign in</CardTitle>
             <p className="text-sm text-muted-foreground">
-              Access the Northline CMS to manage posts and settings.
+              Masuk ke akun Nawaknow Media atau panel redaksi.
             </p>
           </CardHeader>
           <CardContent>
             <LoginRedirect />
             <LoginForm />
             <p className="mt-6 text-center text-sm text-muted-foreground">
-              No account?{" "}
-              <Link href="/register" className="font-medium underline-offset-4 hover:underline">
-                Create one
+              Belum punya akun?{" "}
+              <Link href="/register" className="font-medium text-foreground underline-offset-4 hover:underline">
+                Daftar / Subscribe
               </Link>
               {" · "}
               <Link href="/" className="underline-offset-4 hover:underline">
-                Back to site
+                Kembali ke beranda
               </Link>
             </p>
           </CardContent>
