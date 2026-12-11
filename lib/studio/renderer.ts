@@ -298,8 +298,8 @@ function measureAndDrawRichSwitzer(
   x: number,
   bottomBaselineY: number,
   maxWidth: number,
-  fontSize = 46,
-  lineHeight = 56,
+  fontSize = 40,
+  lineHeight = 50,
   maxLines = 4
 ) {
   const words = tokenizeRichWords(text);
@@ -609,8 +609,8 @@ export async function renderReleaseSlide(
     74,
     footerY - 38,
     IG_WIDTH - 140,
-    46,
-    56,
+    40,
+    50,
     4
   );
 }
