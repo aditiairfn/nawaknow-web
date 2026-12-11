@@ -80,6 +80,9 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
           category: "News",
           imageUrl: "",
           secondaryImageUrl: "",
+          photoX: 0.5,
+          photoY: 0.35,
+          photoZoom: 1,
           coverHeadline: "Judul Berita Nawaknow",
           detailSubheading: "Sorotan Musik Lokal",
           bulletHeading: "✨ Poin Penting:",
@@ -535,6 +538,64 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
               )}
             </div>
 
+            {/* Photo Framing Controls */}
+            <div className="grid grid-cols-3 gap-3 rounded-lg border border-white/10 bg-[#0C0F0A]/70 p-2.5">
+              <div>
+                <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                  <span>Geser X</span>
+                  <span>{Math.round(draft.photoX * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={draft.photoX}
+                  onChange={(e) =>
+                    setDraft((p) => ({ ...p, photoX: Number(e.target.value) }))
+                  }
+                  className="w-full accent-[#B9F005]"
+                />
+              </div>
+              <div>
+                <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                  <span>Geser Y</span>
+                  <span>{Math.round(draft.photoY * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={draft.photoY}
+                  onChange={(e) =>
+                    setDraft((p) => ({ ...p, photoY: Number(e.target.value) }))
+                  }
+                  className="w-full accent-[#B9F005]"
+                />
+              </div>
+              <div>
+                <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                  <span>Zoom</span>
+                  <span>{draft.photoZoom.toFixed(1)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={2}
+                  step={0.05}
+                  value={draft.photoZoom}
+                  onChange={(e) =>
+                    setDraft((p) => ({
+                      ...p,
+                      photoZoom: Number(e.target.value),
+                    }))
+                  }
+                  className="w-full accent-[#B9F005]"
+                />
+              </div>
+            </div>
+
             {draft.template === "carousel" && (
               <>
                 <div>
@@ -602,7 +663,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
               <>
                 <div>
                   <label className="mb-1 block text-[11px] text-white/60">
-                    Teks Lead Rilisan
+                    Teks Lead Rilisan (Switzer)
                   </label>
                   <textarea
                     rows={3}
@@ -612,6 +673,10 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                     }
                     className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
                   />
+                  <p className="mt-1 text-[10px] text-white/45">
+                    Format: <code className="text-white/70">**Nama Artis**</code> untuk bold,{" "}
+                    <code className="text-white/70">*“Judul Lagu”*</code> untuk miring bold.
+                  </p>
                 </div>
                 <div>
                   <label className="mb-1 block text-[11px] text-white/60">
@@ -797,7 +862,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                   <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]">
                     <canvas
                       ref={slide1Ref}
-                      className="h-auto w-full object-contain"
+                      className="aspect-[4/5] w-full object-contain"
                     />
                   </div>
                 </div>
@@ -808,7 +873,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                   <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]">
                     <canvas
                       ref={slide2Ref}
-                      className="h-auto w-full object-contain"
+                      className="aspect-[4/5] w-full object-contain"
                     />
                   </div>
                 </div>
@@ -820,7 +885,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]">
                   <canvas
                     ref={releaseRef}
-                    className="h-auto w-full object-contain"
+                    className="aspect-[4/5] w-full object-contain"
                   />
                 </div>
               </div>
@@ -843,7 +908,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 >
                   <canvas
                     ref={reelsRef}
-                    className="h-auto w-full object-contain"
+                    className="aspect-[9/16] w-full object-contain"
                   />
                 </div>
               </div>

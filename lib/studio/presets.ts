@@ -22,15 +22,12 @@ export const NAWA_COLORS: BrandColor[] = [
 export interface PalettePreset {
   id: string;
   name: string;
-  // Slide 1 / Release bar
   primaryBg: string;
   primaryText: string;
-  // Slide 2 header & body
   slide2HeaderBg: string;
   slide2HeaderText: string;
   slide2BodyBg: string;
   slide2BodyText: string;
-  // Reels accent
   reelsBoxBg: string;
   reelsBoxText: string;
   reelsTagBg: string;
@@ -129,20 +126,18 @@ export interface StudioDraft {
   category: string;
   imageUrl: string;
   secondaryImageUrl: string;
-  // Carousel Slide 1
+  photoX: number; // 0..1 (default 0.5)
+  photoY: number; // 0..1 (default 0.35)
+  photoZoom: number; // 1..2 (default 1)
   coverHeadline: string;
-  // Carousel Slide 2
   detailSubheading: string;
   bulletHeading: string;
-  bulletsText: string; // newline separated
+  bulletsText: string;
   bottomHeading: string;
   bottomText: string;
-  // Release (NAWRELEASE!)
   releaseLead: string;
   releaseBlurb: string;
-  // Reels 3-sec hook
   reelsHook: string;
-  // Caption
   caption: string;
   sourceLabel: string;
 }
@@ -175,6 +170,25 @@ function splitSentences(text: string): string[] {
     .filter((s) => s.length > 18);
 }
 
+export function formatReleaseLead(rawLead: string): string {
+  let text = rawLead.replace(/\s+/g, " ").trim();
+  if (!text) return "";
+
+  // Convert straight or single quotes around song/album titles to curly double quotes + italic (*“...”*)
+  text = text.replace(/[“"]([^"”]+)[”"]/g, "*“$1”*");
+  text = text.replace(/‘([^’]+)’/g, "*“$1”*");
+
+  // Bold leading artist name before common release verbs
+  if (!text.startsWith("**")) {
+    text = text.replace(
+      /^([A-Z][\w.&'’\-\s]{1,38}?)\s+(rilis|merilis|lepas|melepas|hadirkan|menghadirkan|perkenalkan|memperkenalkan|luncurkan|meluncurkan|drops|releases|shares|unveils)\b/i,
+      "**$1** $2"
+    );
+  }
+
+  return text.length > 235 ? `${text.slice(0, 232)}...` : text;
+}
+
 export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
   const template = suggestTemplateForCategory(item.category);
   const rawParagraphs = (item.body && item.body.length > 0 ? item.body : [item.excerpt])
@@ -198,10 +212,11 @@ export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
     item.excerpt ||
     `Simak selengkapnya di nawaknow.id (${item.source}).`;
 
-  const releaseLead =
+  const rawReleaseLead =
     rawParagraphs[0] ||
     item.excerpt ||
     `${item.title} resmi meluncur minggu ini.`;
+  const releaseLead = formatReleaseLead(rawReleaseLead);
 
   const reelsHook = item.title
     .replace(/[“”"']/g, "")
@@ -218,7 +233,7 @@ export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
   const caption = [
     item.title,
     "",
-    item.excerpt || releaseLead,
+    item.excerpt || rawReleaseLead,
     "",
     `Baca selengkapnya di nawaknow.id`,
     `Sumber: ${item.source}`,
@@ -231,14 +246,16 @@ export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
     category: item.category,
     imageUrl: item.imageUrl || "",
     secondaryImageUrl: item.imageUrl || "",
+    photoX: 0.5,
+    photoY: 0.35,
+    photoZoom: 1,
     coverHeadline: item.title,
     detailSubheading: `Sorotan ${item.category} — ${item.source}`,
     bulletHeading: "✨ Poin Penting:",
     bulletsText,
     bottomHeading: "🎧 Konteks & Detail:",
     bottomText: bottomText.length > 210 ? `${bottomText.slice(0, 207)}...` : bottomText,
-    releaseLead:
-      releaseLead.length > 220 ? `${releaseLead.slice(0, 217)}...` : releaseLead,
+    releaseLead,
     releaseBlurb: DEFAULT_RELEASE_BLURB,
     reelsHook,
     caption,

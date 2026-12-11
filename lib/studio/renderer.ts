@@ -6,6 +6,37 @@ export const REELS_WIDTH = 1080;
 export const REELS_HEIGHT = 1920;
 
 const TEMPLATE_CACHE = new Map<string, HTMLImageElement>();
+let fontsLoadedPromise: Promise<void> | null = null;
+
+async function ensureStudioFonts(): Promise<void> {
+  if (typeof document === "undefined") return;
+  if (!fontsLoadedPromise) {
+    fontsLoadedPromise = (async () => {
+      const specs: { family: string; url: string; weight: string; style: string }[] = [
+        { family: "Apfel Grotezk", url: "/fonts/ApfelGrotezk-Regular.woff2", weight: "400", style: "normal" },
+        { family: "Apfel Grotezk", url: "/fonts/ApfelGrotezk-Mittel.woff2", weight: "500", style: "normal" },
+        { family: "Apfel Grotezk", url: "/fonts/ApfelGrotezk-Fett.woff2", weight: "700", style: "normal" },
+        { family: "Apfel Grotezk", url: "/fonts/ApfelGrotezk-Satt.woff2", weight: "800", style: "normal" },
+      ];
+      await Promise.all(
+        specs.map(async (spec) => {
+          try {
+            const face = new FontFace(spec.family, `url(${spec.url})`, {
+              weight: spec.weight,
+              style: spec.style,
+            });
+            const loaded = await face.load();
+            document.fonts.add(loaded);
+          } catch {
+            // Ignore if already registered or unreachable
+          }
+        })
+      );
+      await document.fonts.ready;
+    })();
+  }
+  await fontsLoadedPromise;
+}
 
 function resolveProxiedImageUrl(src: string): string {
   if (!src) return "";
@@ -44,30 +75,45 @@ function drawCoverImage(
   dy: number,
   dw: number,
   dh: number,
-  focalY = 0.38
+  focalX = 0.5,
+  focalY = 0.35,
+  zoom = 1
 ) {
-  const imgRatio = img.naturalWidth / img.naturalHeight;
+  const nw = img.naturalWidth;
+  const nh = img.naturalHeight;
+  if (!nw || !nh) return;
+
+  const imgRatio = nw / nh;
   const targetRatio = dw / dh;
 
-  let sx = 0;
-  let sy = 0;
-  let sw = img.naturalWidth;
-  let sh = img.naturalHeight;
+  let baseSw = nw;
+  let baseSh = nh;
 
   if (imgRatio > targetRatio) {
-    sw = img.naturalHeight * targetRatio;
-    sx = (img.naturalWidth - sw) / 2;
+    baseSw = nh * targetRatio;
+    baseSh = nh;
   } else {
-    sh = img.naturalWidth / targetRatio;
-    sy = (img.naturalHeight - sh) * focalY;
+    baseSw = nw;
+    baseSh = nw / targetRatio;
   }
 
+  const safeZoom = Math.max(1, Math.min(2.5, zoom));
+  const sw = baseSw / safeZoom;
+  const sh = baseSh / safeZoom;
+
+  const maxSx = Math.max(0, nw - sw);
+  const maxSy = Math.max(0, nh - sh);
+  const sx = Math.max(0, Math.min(maxSx, maxSx * focalX));
+  const sy = Math.max(0, Math.min(maxSy, maxSy * focalY));
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(dx, dy, dw, dh);
+  ctx.clip();
   ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  ctx.restore();
 }
 
-/**
- * Tints an alpha-masked region from a template image into a solid color.
- */
 function drawTintedRegion(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
@@ -95,11 +141,6 @@ function drawTintedRegion(
   ctx.drawImage(off, 0, 0, sw, sh, dx, dy, dw, dh);
 }
 
-/**
- * Extracts the bottom NAWRELEASE! footer bar from weekly.png, removes its
- * burgundy background, and recolors the white blurb + NAWRELEASE! logo
- * to the chosen contrast text color.
- */
 function drawRecoloredWeeklyFooter(
   ctx: CanvasRenderingContext2D,
   weeklyImg: HTMLImageElement,
@@ -128,7 +169,6 @@ function drawRecoloredWeeklyFooter(
   const imgData = octx.getImageData(0, 0, IG_WIDTH, footerH);
   const data = imgData.data;
 
-  // Parse target RGB
   const tmp = document.createElement("canvas");
   tmp.width = 1;
   tmp.height = 1;
@@ -145,7 +185,6 @@ function drawRecoloredWeeklyFooter(
     tb = p[2];
   }
 
-  // Background in weekly.png footer is #74121D (rgb ~116, 18, 29); text/logo is white (#FFFFFF)
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i];
     const g = data[i + 1];
@@ -153,7 +192,6 @@ function drawRecoloredWeeklyFooter(
     const a = data[i + 3];
     if (a === 0) continue;
 
-    // Measure whiteness/luminance relative to burgundy background
     const minChannel = Math.min(r, g, b);
     const alphaWeight = Math.max(0, Math.min(1, (minChannel - 30) / 170));
     data[i] = tr;
@@ -207,10 +245,115 @@ function wrapTextLines(
   return lines;
 }
 
-/**
- * 1. Carousel Slide 1 (Cover) — 1080 x 1350
- * Composites user's actual /templates/on-top-1.png directly on top.
- */
+interface RichWord {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+}
+
+function tokenizeRichWords(input: string): RichWord[] {
+  const tokens: RichWord[] = [];
+  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  const segments = input.replace(/\s+/g, " ").trim().split(pattern);
+
+  for (const seg of segments) {
+    if (!seg) continue;
+    let bold = false;
+    let italic = false;
+    let clean = seg;
+
+    if (seg.startsWith("**") && seg.endsWith("**") && seg.length > 4) {
+      bold = true;
+      clean = seg.slice(2, -2);
+    } else if (seg.startsWith("*") && seg.endsWith("*") && seg.length > 2) {
+      bold = true;
+      italic = true;
+      clean = seg.slice(1, -1);
+    }
+
+    const words = clean.split(" ").filter(Boolean);
+    for (const w of words) {
+      tokens.push({ text: w, bold, italic });
+    }
+  }
+
+  return tokens;
+}
+
+function getSwitzerFont(word: RichWord, fontSize: number): string {
+  const style = word.italic ? "italic" : "normal";
+  const weight = word.bold ? "700" : "400";
+  return `${style} ${weight} ${fontSize}px "Switzer", system-ui, sans-serif`;
+}
+
+function measureAndDrawRichSwitzer(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  bottomBaselineY: number,
+  maxWidth: number,
+  fontSize = 40,
+  lineHeight = 52,
+  maxLines = 5
+) {
+  const words = tokenizeRichWords(text);
+  if (words.length === 0) return;
+
+  const lines: RichWord[][] = [];
+  let currentLine: RichWord[] = [];
+  let currentWidth = 0;
+
+  ctx.font = `400 ${fontSize}px "Switzer", system-ui, sans-serif`;
+  const spaceWidth = ctx.measureText(" ").width;
+
+  for (const word of words) {
+    ctx.font = getSwitzerFont(word, fontSize);
+    const wordWidth = ctx.measureText(word.text).width;
+    const addedWidth = currentLine.length > 0 ? spaceWidth + wordWidth : wordWidth;
+
+    if (currentLine.length > 0 && currentWidth + addedWidth > maxWidth) {
+      lines.push(currentLine);
+      if (lines.length >= maxLines) {
+        break;
+      }
+      currentLine = [word];
+      currentWidth = wordWidth;
+    } else {
+      currentLine.push(word);
+      currentWidth += addedWidth;
+    }
+  }
+
+  if (currentLine.length > 0 && lines.length < maxLines) {
+    lines.push(currentLine);
+  }
+
+  const startY = bottomBaselineY - lines.length * lineHeight;
+
+  ctx.save();
+  ctx.fillStyle = "#F7FFF7";
+  ctx.textBaseline = "top";
+  ctx.textAlign = "left";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 2;
+
+  lines.forEach((line, lineIdx) => {
+    let cursorX = x;
+    const y = startY + lineIdx * lineHeight;
+    line.forEach((word, wordIdx) => {
+      if (wordIdx > 0) {
+        cursorX += spaceWidth;
+      }
+      ctx.font = getSwitzerFont(word, fontSize);
+      ctx.fillText(word.text, cursorX, y);
+      cursorX += ctx.measureText(word.text).width;
+    });
+  });
+
+  ctx.restore();
+}
+
 export async function renderCarouselSlide1(
   canvas: HTMLCanvasElement,
   draft: StudioDraft,
@@ -221,9 +364,7 @@ export async function renderCarouselSlide1(
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  if (typeof document !== "undefined" && document.fonts) {
-    await document.fonts.ready;
-  }
+  await ensureStudioFonts();
 
   ctx.fillStyle = "#161813";
   ctx.fillRect(0, 0, IG_WIDTH, IG_HEIGHT);
@@ -234,12 +375,21 @@ export async function renderCarouselSlide1(
   ]);
 
   if (img) {
-    drawCoverImage(ctx, img, 0, 0, IG_WIDTH, IG_HEIGHT, 0.35);
+    drawCoverImage(
+      ctx,
+      img,
+      0,
+      0,
+      IG_WIDTH,
+      IG_HEIGHT,
+      draft.photoX,
+      draft.photoY,
+      draft.photoZoom
+    );
   }
 
-  // Lower-third solid band (matching dwp 26 1-2.jpg)
   const headline = draft.coverHeadline.trim() || "Judul Berita / Gigs Nawaknow";
-  ctx.font = `700 62px "Switzer", system-ui, sans-serif`;
+  ctx.font = `700 62px "Apfel Grotezk", "Switzer", sans-serif`;
   const lines = wrapTextLines(ctx, headline, IG_WIDTH - 144, 4);
   const lineHeight = 76;
   const paddingY = 58;
@@ -251,7 +401,7 @@ export async function renderCarouselSlide1(
   ctx.fillRect(0, bandY, IG_WIDTH, bandHeight);
 
   ctx.fillStyle = palette.primaryText;
-  ctx.font = `700 62px "Switzer", system-ui, sans-serif`;
+  ctx.font = `700 62px "Apfel Grotezk", "Switzer", sans-serif`;
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
 
@@ -260,17 +410,11 @@ export async function renderCarouselSlide1(
     ctx.fillText(line, 72, textStartY + idx * lineHeight);
   });
 
-  // Composite user's exact on-top-1.png template
   if (onTopTemplate) {
     ctx.drawImage(onTopTemplate, 0, 0, IG_WIDTH, IG_HEIGHT);
   }
 }
 
-/**
- * 2. Carousel Slide 2 (Detail Summary) — 1080 x 1350
- * Uses the authentic top logo bar cropped from /templates/weekly.png
- * (nawaKNOW left + infinity mark right, matching dwp 26 2.jpg).
- */
 export async function renderCarouselSlide2(
   canvas: HTMLCanvasElement,
   draft: StudioDraft,
@@ -281,15 +425,11 @@ export async function renderCarouselSlide2(
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  if (typeof document !== "undefined" && document.fonts) {
-    await document.fonts.ready;
-  }
+  await ensureStudioFonts();
 
-  // Body background
   ctx.fillStyle = palette.slide2BodyBg;
   ctx.fillRect(0, 0, IG_WIDTH, IG_HEIGHT);
 
-  // Top Header Bar
   const headerH = 128;
   ctx.fillStyle = palette.slide2HeaderBg;
   ctx.fillRect(0, 0, IG_WIDTH, headerH);
@@ -300,7 +440,6 @@ export async function renderCarouselSlide2(
   ]);
 
   if (weeklyTemplate) {
-    // Crop top 128px from weekly.png (authentic nawaKNOW + infinity mark)
     if (palette.slide2HeaderText.toUpperCase() === "#F7FFF7") {
       ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, headerH, 0, 0, IG_WIDTH, headerH);
     } else {
@@ -320,7 +459,6 @@ export async function renderCarouselSlide2(
     }
   }
 
-  // Centered Landscape Inset Photo
   const photoX = 86;
   const photoY = 160;
   const photoW = IG_WIDTH - photoX * 2;
@@ -330,10 +468,19 @@ export async function renderCarouselSlide2(
   ctx.fillRect(photoX, photoY, photoW, photoH);
 
   if (img) {
-    drawCoverImage(ctx, img, photoX, photoY, photoW, photoH, 0.42);
+    drawCoverImage(
+      ctx,
+      img,
+      photoX,
+      photoY,
+      photoW,
+      photoH,
+      draft.photoX,
+      draft.photoY,
+      draft.photoZoom
+    );
   }
 
-  // Text content below photo
   const contentX = 86;
   const maxContentW = IG_WIDTH - contentX * 2;
   let cursorY = photoY + photoH + 56;
@@ -342,17 +489,17 @@ export async function renderCarouselSlide2(
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
 
-  ctx.font = `700 32px "Switzer", system-ui, sans-serif`;
+  ctx.font = `700 32px "Apfel Grotezk", "Switzer", sans-serif`;
   const subLines = wrapTextLines(ctx, draft.detailSubheading, maxContentW, 2);
   subLines.forEach((line) => {
     ctx.fillText(line, contentX, cursorY);
     cursorY += 42;
   });
 
-  cursorY += 26;
+  cursorY += 24;
 
   if (draft.bulletHeading.trim()) {
-    ctx.font = `600 30px "Switzer", system-ui, sans-serif`;
+    ctx.font = `500 30px "Apfel Grotezk", "Switzer", sans-serif`;
     ctx.fillText(draft.bulletHeading.trim(), contentX, cursorY);
     cursorY += 42;
   }
@@ -363,7 +510,7 @@ export async function renderCarouselSlide2(
     .filter(Boolean)
     .slice(0, 4);
 
-  ctx.font = `500 28px "Switzer", system-ui, sans-serif`;
+  ctx.font = `500 28px "Apfel Grotezk", "Switzer", sans-serif`;
   for (const b of bullets) {
     const wrapped = wrapTextLines(ctx, `• ${b}`, maxContentW, 2);
     for (const line of wrapped) {
@@ -373,16 +520,16 @@ export async function renderCarouselSlide2(
     }
   }
 
-  cursorY += 26;
+  cursorY += 24;
 
   if (draft.bottomHeading.trim() && cursorY < IG_HEIGHT - 120) {
-    ctx.font = `600 30px "Switzer", system-ui, sans-serif`;
+    ctx.font = `500 30px "Apfel Grotezk", "Switzer", sans-serif`;
     ctx.fillText(draft.bottomHeading.trim(), contentX, cursorY);
     cursorY += 42;
   }
 
   if (draft.bottomText.trim() && cursorY < IG_HEIGHT - 70) {
-    ctx.font = `500 27px "Switzer", system-ui, sans-serif`;
+    ctx.font = `500 27px "Apfel Grotezk", "Switzer", sans-serif`;
     const bottomLines = wrapTextLines(ctx, draft.bottomText, maxContentW, 4);
     for (const line of bottomLines) {
       if (cursorY > IG_HEIGHT - 48) break;
@@ -392,10 +539,6 @@ export async function renderCarouselSlide2(
   }
 }
 
-/**
- * 3. Release Template (NAWRELEASE!) — 1080 x 1350
- * Composites user's actual /templates/weekly.png directly!
- */
 export async function renderReleaseSlide(
   canvas: HTMLCanvasElement,
   draft: StudioDraft,
@@ -406,9 +549,7 @@ export async function renderReleaseSlide(
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  if (typeof document !== "undefined" && document.fonts) {
-    await document.fonts.ready;
-  }
+  await ensureStudioFonts();
 
   ctx.fillStyle = "#161813";
   ctx.fillRect(0, 0, IG_WIDTH, IG_HEIGHT);
@@ -419,50 +560,51 @@ export async function renderReleaseSlide(
   ]);
 
   if (img) {
-    drawCoverImage(ctx, img, 0, 0, IG_WIDTH, IG_HEIGHT, 0.3);
+    drawCoverImage(
+      ctx,
+      img,
+      0,
+      0,
+      IG_WIDTH,
+      IG_HEIGHT,
+      draft.photoX,
+      draft.photoY,
+      draft.photoZoom
+    );
   }
 
-  // Dark gradient behind lead copy
   const footerH = 186;
   const footerY = IG_HEIGHT - footerH;
-  const bottomGrad = ctx.createLinearGradient(0, footerY - 460, 0, footerY);
+  const bottomGrad = ctx.createLinearGradient(0, footerY - 380, 0, footerY);
   bottomGrad.addColorStop(0, "rgba(12, 15, 10, 0)");
-  bottomGrad.addColorStop(0.55, "rgba(12, 15, 10, 0.68)");
-  bottomGrad.addColorStop(1, "rgba(12, 15, 10, 0.92)");
+  bottomGrad.addColorStop(0.55, "rgba(12, 15, 10, 0.45)");
+  bottomGrad.addColorStop(1, "rgba(12, 15, 10, 0.78)");
   ctx.fillStyle = bottomGrad;
-  ctx.fillRect(0, footerY - 460, IG_WIDTH, 460);
-
-  // Lead text above footer bar
-  ctx.fillStyle = "#F7FFF7";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  ctx.font = `600 40px "Switzer", system-ui, sans-serif`;
-  const leadLines = wrapTextLines(ctx, draft.releaseLead, IG_WIDTH - 148, 5);
-  const leadLineH = 52;
-  const leadStartY = footerY - 48 - leadLines.length * leadLineH;
-  leadLines.forEach((line, idx) => {
-    ctx.fillText(line, 74, leadStartY + idx * leadLineH);
-  });
+  ctx.fillRect(0, footerY - 380, IG_WIDTH, 380);
 
   if (weeklyTemplate) {
     if (palette.primaryBg.toUpperCase() === "#74121D") {
-      // Exact 1:1 original weekly.png overlay!
       ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, IG_HEIGHT);
     } else {
-      // Top logo bar straight from weekly.png
       ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, footerY, 0, 0, IG_WIDTH, footerY);
-      // Recolored footer bar + authentic NAWRELEASE! logo & blurb
       ctx.fillStyle = palette.primaryBg;
       ctx.fillRect(0, footerY, IG_WIDTH, footerH);
       drawRecoloredWeeklyFooter(ctx, weeklyTemplate, footerY, footerH, palette.primaryText);
     }
   }
+
+  measureAndDrawRichSwitzer(
+    ctx,
+    draft.releaseLead,
+    76,
+    footerY - 48,
+    IG_WIDTH - 152,
+    40,
+    52,
+    5
+  );
 }
 
-/**
- * 4. Reels / YouTube 3-Sec Hook Overlay — 1080 x 1920
- * Uses the authentic infinity + nawaKNOW tag cropped from /templates/contoh-reels.png.
- */
 export function drawReelsHookOverlay(
   ctx: CanvasRenderingContext2D,
   draft: StudioDraft,
@@ -475,30 +617,26 @@ export function drawReelsHookOverlay(
     "BREAKING MUSIC NEWS"
   ).toUpperCase();
 
-  // Coordinates aligned with contoh-reels.png (1080x1920)
   const boxX = 140;
   const boxW = 804;
   const padX = 28;
   const padY = 26;
 
   ctx.save();
-  ctx.font = `800 38px "Switzer", system-ui, sans-serif`;
+  ctx.font = `700 38px "Apfel Grotezk", "Switzer", sans-serif`;
   const lines = wrapTextLines(ctx, hookText, boxW - padX * 2, 3);
   const lineH = 48;
   const boxH = Math.max(120, lines.length * lineH + padY * 2);
   const boxY = 1254;
 
-  // Hard black shadow behind box (matching contoh-reels.png)
   ctx.fillStyle = "#0C0F0A";
   ctx.beginPath();
   ctx.roundRect(boxX - 14, boxY + 16, boxW, boxH, [14, 0, 14, 18]);
   ctx.fill();
 
-  // Main headline box
   ctx.fillStyle = palette.reelsBoxBg;
   ctx.fillRect(boxX, boxY, boxW, boxH);
 
-  // Authentic infinity + nawaKNOW tag cropped directly from contoh-reels.png
   if (reelsTemplate) {
     const srcTagX = 620;
     const srcTagY = 1178;
@@ -517,9 +655,8 @@ export function drawReelsHookOverlay(
     );
   }
 
-  // Dynamic headline text
   ctx.fillStyle = palette.reelsBoxText;
-  ctx.font = `800 38px "Switzer", system-ui, sans-serif`;
+  ctx.font = `700 38px "Apfel Grotezk", "Switzer", sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   const textStartY = boxY + (boxH - lines.length * lineH) / 2 + 2;
@@ -541,9 +678,7 @@ export async function renderReelsCanvas(
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  if (typeof document !== "undefined" && document.fonts) {
-    await document.fonts.ready;
-  }
+  await ensureStudioFonts();
 
   ctx.clearRect(0, 0, REELS_WIDTH, REELS_HEIGHT);
 
@@ -557,7 +692,17 @@ export async function renderReelsCanvas(
     ctx.fillRect(0, 0, REELS_WIDTH, REELS_HEIGHT);
 
     if (img) {
-      drawCoverImage(ctx, img, 0, 0, REELS_WIDTH, REELS_HEIGHT, 0.35);
+      drawCoverImage(
+        ctx,
+        img,
+        0,
+        0,
+        REELS_WIDTH,
+        REELS_HEIGHT,
+        draft.photoX,
+        draft.photoY,
+        draft.photoZoom
+      );
       ctx.fillStyle = "rgba(12, 15, 10, 0.25)";
       ctx.fillRect(0, 0, REELS_WIDTH, REELS_HEIGHT);
     }
@@ -580,10 +725,6 @@ export function downloadCanvasPng(canvas: HTMLCanvasElement, filename: string) {
   }, "image/png");
 }
 
-/**
- * Renders an uploaded video clip (9:16 1080x1920) with the 3-second Nawaknow hook overlay
- * burned onto the first `hookSeconds` seconds using Canvas + MediaRecorder.
- */
 export async function exportVideoWithHook(
   videoUrl: string,
   draft: StudioDraft,
@@ -591,9 +732,7 @@ export async function exportVideoWithHook(
   hookSeconds = 3,
   onProgress?: (pct: number) => void
 ): Promise<{ blob: Blob; ext: string }> {
-  if (typeof document !== "undefined" && document.fonts) {
-    await document.fonts.ready;
-  }
+  await ensureStudioFonts();
 
   const reelsTemplate = await loadCanvasImage("/templates/contoh-reels.png");
 

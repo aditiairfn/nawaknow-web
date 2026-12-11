@@ -90,7 +90,7 @@ export default function RootLayout({
         />
         <link
           rel="stylesheet"
-          href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600,700&display=swap"
+          href="https://api.fontshare.com/v2/css?f[]=switzer@400,401,500,501,600,601,700,701,800,801&display=swap"
         />
       </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
