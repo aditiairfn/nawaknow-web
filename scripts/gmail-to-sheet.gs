@@ -415,51 +415,86 @@ function passesEditorialFilter_(rawTitle, rawCleanBody, isoDate) {
   return true;
 }
 
+function cleanWebNoiseParagraphs_(text) {
+  const noisePattern =
+    /\b(add\s+.+\s+to\s+google|view\s+this\s+post|lihat\s+postingan|share\s+(on|via)|bagikan\s+(di|melalui)|tagged\s*:|ditandai\s*:|get\s+the\s+.*\s+digest|dapatkan\s+ringkasan|sign\s+up\s+for|subscribe\s+to|newsletter|copyright|all\s+rights\s+reserved|cookie\s+policy|advertisement|read\s+more\s*:?)\b/i;
+
+  return String(text || "")
+    .split(/\n{2,}/)
+    .map((p) => p.replace(/\s+/g, " ").trim())
+    .filter((p) => p.length >= 50 && !noisePattern.test(p))
+    .join("\n\n")
+    .slice(0, 4000);
+}
+
 function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName) {
   const apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
-  if (!apiKey) return null;
-
-  try {
-    const endpoint =
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" +
-      encodeURIComponent(apiKey.trim());
-
-    const prompt = [
-      "Kamu adalah editor berita musik independen Nawaknow Media (bahasa Indonesia natural, informatif, tidak kaku).",
-      "Tulis ulang berita berikut berdasarkan fakta-fakta intinya SAJA dengan sudut pandang redaksi Nawaknow (JANGAN menerjemahkan kata per kata dan JANGAN menyalin kalimat asli).",
-      "Wajib sebutkan nama media sumber ('" + sourceName + "') secara natural di dalam salah satu paragraf (misal: 'Melansir laporan " + sourceName + "...'), tanpa menyertakan URL.",
-      "Keluarkan HANYA JSON valid dengan keys: title, excerpt (maks 160 karakter), body (3-4 paragraf dipisah newline ganda).",
-      "",
-      "Judul asli: " + rawTitle,
-      "",
-      "Materi:",
-      rawBody.slice(0, 3500),
-    ].join("\n");
-
-    const res = UrlFetchApp.fetch(endpoint, {
-      method: "post",
-      contentType: "application/json",
-      muteHttpExceptions: true,
-      payload: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
-      }),
-    });
-    if (res.getResponseCode() !== 200) return null;
-    const data = JSON.parse(res.getContentText() || "{}");
-    const part =
-      data.candidates &&
-      data.candidates[0] &&
-      data.candidates[0].content &&
-      data.candidates[0].content.parts &&
-      data.candidates[0].content.parts[0];
-    if (!part || !part.text) return null;
-    const parsed = JSON.parse(part.text);
-    if (!parsed.title || !parsed.body) return null;
-    return parsed;
-  } catch (e) {
+  if (!apiKey) {
+    Logger.log("GEMINI_API_KEY belum diisi di Script Properties Apps Script.");
     return null;
   }
+
+  const prompt = [
+    "Kamu adalah editor berita musik independen Nawaknow Media (bahasa Indonesia natural, tajam, informatif, tidak kaku).",
+    "Tulis ulang berita berikut berdasarkan fakta-fakta intinya SAJA dengan sudut pandang redaksi Nawaknow (JANGAN menerjemahkan kata per kata dan JANGAN menyalin kalimat asli).",
+    "Abaikan teks UI seperti nama fotografer, tombol share, tag, ajakan newsletter, atau tautan.",
+    "Wajib sebutkan nama media sumber ('" + sourceName + "') secara natural di dalam salah satu paragraf (misal: 'Melansir laporan " + sourceName + "...'), tanpa menyertakan URL.",
+    "Keluarkan HANYA JSON valid dengan keys: title, excerpt (maks 160 karakter), body (3-4 paragraf dipisah newline ganda).",
+    "",
+    "Judul asli: " + rawTitle,
+    "",
+    "Materi:",
+    rawBody.slice(0, 3500),
+  ].join("\n");
+
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  for (let i = 0; i < models.length; i++) {
+    try {
+      const endpoint =
+        "https://generativelanguage.googleapis.com/v1beta/models/" +
+        models[i] +
+        ":generateContent?key=" +
+        encodeURIComponent(apiKey.trim());
+
+      const res = UrlFetchApp.fetch(endpoint, {
+        method: "post",
+        contentType: "application/json",
+        muteHttpExceptions: true,
+        payload: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
+        }),
+      });
+      const code = res.getResponseCode();
+      if (code !== 200) {
+        Logger.log("Gemini " + models[i] + " HTTP " + code + ": " + res.getContentText().slice(0, 300));
+        continue;
+      }
+      const data = JSON.parse(res.getContentText() || "{}");
+      const part =
+        data.candidates &&
+        data.candidates[0] &&
+        data.candidates[0].content &&
+        data.candidates[0].content.parts &&
+        data.candidates[0].content.parts[0];
+      if (!part || !part.text) continue;
+      const cleanedJson = part.text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+      const parsed = JSON.parse(cleanedJson);
+      if (parsed.title && parsed.body) return parsed;
+    } catch (e) {
+      Logger.log("Gemini " + models[i] + " error: " + e);
+    }
+  }
+  return null;
+}
+
+function testGeminiKey() {
+  const res = rewriteNewsWithGemini_(
+    "Mogwai Announce New Compilation Happy Tears",
+    "Scottish post-rock veterans Mogwai have announced a career-spanning compilation called Happy Tears, featuring a collaboration with Iggy Pop.",
+    "Stereogum"
+  );
+  Logger.log(res ? "OK: " + JSON.stringify(res) : "GAGAL: cek log di atas (kemungkinan GEMINI_API_KEY belum ada di Script Properties Apps Script).");
 }
 
 function syncLocalRssToDrafts() {
@@ -514,7 +549,7 @@ function syncLocalRssToDrafts() {
             item.getChildText("encoded", contentNs) ||
             item.getChildText("description") ||
             "";
-          let cleanBody = stripHtmlToParagraphs(rawHtml).slice(0, 4000);
+          let cleanBody = cleanWebNoiseParagraphs_(stripHtmlToParagraphs(rawHtml));
           let title = rawTitle;
           let cachedPageHtml = "";
 
@@ -526,11 +561,9 @@ function syncLocalRssToDrafts() {
                 const articleMatch = cachedPageHtml.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
                 const targetHtml = articleMatch ? articleMatch[1] : cachedPageHtml;
                 const pMatches = targetHtml.match(/<p[^>]*>[\s\S]*?<\/p>/gi) || [];
-                const extracted = pMatches
-                  .map((p) => stripHtmlToParagraphs(p))
-                  .filter((p) => p.length >= 60 && !/copyright|all rights reserved|subscribe|sign up|cookie|advertisement/i.test(p))
-                  .join("\n\n")
-                  .slice(0, 4000);
+                const extracted = cleanWebNoiseParagraphs_(
+                  pMatches.map((p) => stripHtmlToParagraphs(p)).join("\n\n")
+                );
                 if (extracted.length > cleanBody.length) {
                   cleanBody = extracted;
                 }
