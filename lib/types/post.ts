@@ -10,6 +10,7 @@ export type Post = {
   commentCount: number;
   featured?: boolean;
   imageUrl?: string;
+  imageCredit?: string;
 };
 
 export type PostDetail = Post & {

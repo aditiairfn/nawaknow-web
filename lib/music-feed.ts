@@ -10,6 +10,7 @@ export interface MusicFeedItem {
   category: string;
   publishedAt: string;
   imageUrl?: string;
+  imageCredit?: string;
   isInternal?: boolean;
   body?: string[];
 }
@@ -511,6 +512,7 @@ type NormalizedSheetRow = {
   messageId: string;
   fullBody: string;
   imageUrl: string;
+  imageCredit: string;
   isCurated: boolean;
 };
 
@@ -546,6 +548,7 @@ function mapSheetRowsByHeader(
   const messageIdIdx = idx("messageid", 6);
   const fullBodyIdx = idx("fullbody", 7);
   const imageUrlIdx = idx("imageurl", 8);
+  const imageCreditIdx = header.indexOf("imagecredit");
 
   const results: NormalizedSheetRow[] = [];
 
@@ -569,6 +572,7 @@ function mapSheetRowsByHeader(
       messageId,
       fullBody: (cols[fullBodyIdx] || "").trim(),
       imageUrl: (cols[imageUrlIdx] || "").trim(),
+      imageCredit: imageCreditIdx !== -1 ? (cols[imageCreditIdx] || "").trim() : "",
       isCurated: options.isCurated,
     });
   }
@@ -625,6 +629,39 @@ function normalizeFeedCategory(
   }
 
   return canonical;
+}
+
+function inferImageCredit(
+  explicitCredit: string,
+  imageUrl: string | undefined,
+  source: string
+): string | undefined {
+  if (explicitCredit) {
+    return explicitCredit.startsWith("Foto:") ? explicitCredit : `Foto: ${explicitCredit}`;
+  }
+  if (!imageUrl) return undefined;
+  try {
+    const host = new URL(imageUrl).hostname.replace(/^www\./, "").toLowerCase();
+    if (host.includes("drive.google.com")) return "Foto: Dok. Press Kit";
+    if (host.includes("ytimg.com") || host.includes("youtube.com")) return "Foto: YouTube";
+    if (host.includes("scdn.co") || host.includes("spotify.com")) return "Foto: Spotify";
+    if (host.includes("pophariini")) return "Foto: Pophariini";
+    if (host.includes("whiteboardjournal")) return "Foto: Whiteboard Journal";
+    if (host.includes("parapop")) return "Foto: ParaPOP";
+    if (host.includes("cultura")) return "Foto: Cultura";
+    if (host.includes("soundcorners")) return "Foto: SoundCorners";
+    if (host.includes("nme.com") || host.includes("wp.com")) return "Foto: NME / Dok. Sumber";
+    if (host.includes("pitchfork") || host.includes("condenast")) return "Foto: Pitchfork";
+    if (host.includes("consequence")) return "Foto: Consequence";
+    if (host.includes("stereogum")) return "Foto: Stereogum";
+    if (host.includes("brooklynvegan")) return "Foto: BrooklynVegan";
+    if (host.includes("rollingstone")) return "Foto: Rolling Stone";
+    if (host.includes("billboard")) return "Foto: Billboard";
+    if (host.includes("spin.com")) return "Foto: Spin";
+    return `Foto: ${host}`;
+  } catch {
+    return source ? `Foto: ${cleanSenderName(source)}` : undefined;
+  }
 }
 
 function rowPriorityScore(row: NormalizedSheetRow): number {
@@ -719,6 +756,7 @@ export async function fetchFromGoogleSheetCsv(): Promise<{
         const publicMediaUrl = sanitizePublicMediaUrl(row.url);
         const source = row.source || "Nawaknow Editorial";
         const imageUrl = await resolveMediaThumbnail(row.imageUrl, publicMediaUrl);
+        const imageCredit = inferImageCredit(row.imageCredit, imageUrl, source);
         const { summaryExcerpt, body } = buildStructuredReleaseSummary(
           title,
           row.excerpt,
@@ -738,6 +776,7 @@ export async function fetchFromGoogleSheetCsv(): Promise<{
           category,
           source,
           imageUrl,
+          imageCredit,
           isInternal: true,
           body,
         };
@@ -772,6 +811,7 @@ export async function getSheetPosts(): Promise<Post[]> {
       viewCount: 1200,
       commentCount: 0,
       imageUrl: item.imageUrl,
+      imageCredit: item.imageCredit,
     }));
 }
 
@@ -800,6 +840,7 @@ export async function getSheetPostBySlug(
     viewCount: 1200,
     commentCount: 0,
     imageUrl: match.imageUrl,
+    imageCredit: match.imageCredit,
     body,
     readMinutes: Math.max(2, Math.round(words / 200)),
   };

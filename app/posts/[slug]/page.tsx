@@ -125,11 +125,19 @@ export default async function PostPage({ params }: PostPageProps) {
           <div className="mx-auto max-w-7xl px-4 pb-8 sm:pb-10">
             <div className="mx-auto max-w-3xl space-y-5 sm:space-y-8">
               <ArticleHeader post={post} />
-              <ImagePlaceholder
-                aspectRatio="wide"
-                src={post.imageUrl}
-                alt={post.title}
-              />
+              <figure className="space-y-2">
+                <ImagePlaceholder
+                  aspectRatio="wide"
+                  src={post.imageUrl}
+                  alt={post.title}
+                  priority
+                />
+                {post.imageUrl && post.imageCredit ? (
+                  <figcaption className="text-xs text-muted-foreground">
+                    {post.imageCredit}
+                  </figcaption>
+                ) : null}
+              </figure>
               <ArticleBody post={post} />
               <ShareButtons title={post.title} slug={post.slug} />
               <HybridAdBanner
