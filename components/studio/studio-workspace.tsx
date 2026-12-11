@@ -1,0 +1,891 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Download,
+  Film,
+  ImagePlus,
+  Layers,
+  Palette,
+  Search,
+  Sparkles,
+  Upload,
+} from "lucide-react";
+
+import type { MusicFeedItem } from "@/lib/music-feed";
+import {
+  buildDraftFromArticle,
+  NAWA_COLORS,
+  PALETTE_PRESETS,
+  suggestPresetForCategory,
+  type PalettePreset,
+  type StudioDraft,
+  type StudioTemplate,
+} from "@/lib/studio/presets";
+import {
+  downloadCanvasPng,
+  exportVideoWithHook,
+  renderCarouselSlide1,
+  renderCarouselSlide2,
+  renderReelsCanvas,
+  renderReleaseSlide,
+} from "@/lib/studio/renderer";
+import { Button } from "@/components/ui/button";
+
+interface StudioWorkspaceProps {
+  articles: MusicFeedItem[];
+}
+
+const TEMPLATE_OPTIONS: {
+  id: StudioTemplate;
+  label: string;
+  desc: string;
+  size: string;
+}[] = [
+  {
+    id: "carousel",
+    label: "Carousel Berita / Gigs",
+    desc: "2 Slide (Cover + Ringkasan)",
+    size: "1080×1350",
+  },
+  {
+    id: "release",
+    label: "NAWRELEASE!",
+    desc: "Khusus Rilisan Lagu / Album",
+    size: "1080×1350",
+  },
+  {
+    id: "reels",
+    label: "Reels Hook 3 Detik",
+    desc: "Overlay / Video YouTube 9:16",
+    size: "1080×1920",
+  },
+];
+
+export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
+  const initialArticle = articles[0];
+  const [selectedId, setSelectedId] = useState<string>(initialArticle?.id ?? "");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string>("All");
+
+  const [draft, setDraft] = useState<StudioDraft>(() =>
+    initialArticle
+      ? buildDraftFromArticle(initialArticle)
+      : {
+          template: "carousel",
+          category: "News",
+          imageUrl: "",
+          secondaryImageUrl: "",
+          coverHeadline: "Judul Berita Nawaknow",
+          detailSubheading: "Sorotan Musik Lokal",
+          bulletHeading: "✨ Poin Penting:",
+          bulletsText: "Poin pertama\nPoin kedua\nPoin ketiga",
+          bottomHeading: "🎧 Konteks & Detail:",
+          bottomText: "Ringkasan informasi untuk pembaca Nawaknow.",
+          releaseLead: "Artis merilis single terbaru minggu ini.",
+          releaseBlurb:
+            "Rilis mingguan dari nawaknow adalah inisiatif yang bertujuan untuk memperkenalkan dan mempromosikan lagu-lagu baru setiap minggu.",
+          reelsHook: "AKHIRNYA RILIS JUGA MINGGU INI",
+          caption: "#Nawaknow #MusikIndonesia",
+          sourceLabel: "Redaksi Nawaknow",
+        }
+  );
+
+  const [palette, setPalette] = useState<PalettePreset>(() =>
+    initialArticle
+      ? suggestPresetForCategory(initialArticle.category)
+      : PALETTE_PRESETS[0]
+  );
+
+  const [reelsPreviewTransparent, setReelsPreviewTransparent] = useState(false);
+  const [videoFileUrl, setVideoFileUrl] = useState<string>("");
+  const [videoFileName, setVideoFileName] = useState<string>("");
+  const [hookSeconds, setHookSeconds] = useState<number>(3);
+  const [renderProgress, setRenderProgress] = useState<number | null>(null);
+  const [copiedCaption, setCopiedCaption] = useState(false);
+
+  const slide1Ref = useRef<HTMLCanvasElement | null>(null);
+  const slide2Ref = useRef<HTMLCanvasElement | null>(null);
+  const releaseRef = useRef<HTMLCanvasElement | null>(null);
+  const reelsRef = useRef<HTMLCanvasElement | null>(null);
+
+  const filteredArticles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return articles.filter((a) => {
+      const catMatch =
+        categoryFilter === "All" ||
+        a.category.toLowerCase() === categoryFilter.toLowerCase();
+      if (!catMatch) return false;
+      if (!q) return true;
+      return `${a.title} ${a.source} ${a.category}`.toLowerCase().includes(q);
+    });
+  }, [articles, searchQuery, categoryFilter]);
+
+  // Re-render active canvases whenever draft, palette, or mode changes
+  useEffect(() => {
+    let cancelled = false;
+    const render = async () => {
+      if (cancelled) return;
+      if (draft.template === "carousel") {
+        if (slide1Ref.current) {
+          await renderCarouselSlide1(slide1Ref.current, draft, palette);
+        }
+        if (slide2Ref.current) {
+          await renderCarouselSlide2(slide2Ref.current, draft, palette);
+        }
+      } else if (draft.template === "release") {
+        if (releaseRef.current) {
+          await renderReleaseSlide(releaseRef.current, draft, palette);
+        }
+      } else if (draft.template === "reels") {
+        if (reelsRef.current) {
+          await renderReelsCanvas(reelsRef.current, draft, palette, {
+            transparent: reelsPreviewTransparent,
+          });
+        }
+      }
+    };
+    void render();
+    return () => {
+      cancelled = true;
+    };
+  }, [draft, palette, reelsPreviewTransparent]);
+
+  const handleSelectArticle = (item: MusicFeedItem) => {
+    setSelectedId(item.id);
+    const nextDraft = buildDraftFromArticle(item);
+    setDraft(nextDraft);
+    setPalette(suggestPresetForCategory(item.category));
+  };
+
+  const handleImageUpload = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    field: "imageUrl" | "secondaryImageUrl"
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setDraft((prev) => ({
+          ...prev,
+          [field]: reader.result as string,
+          ...(field === "imageUrl" && !prev.secondaryImageUrl
+            ? { secondaryImageUrl: reader.result as string }
+            : {}),
+        }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (videoFileUrl) URL.revokeObjectURL(videoFileUrl);
+    const url = URL.createObjectURL(file);
+    setVideoFileUrl(url);
+    setVideoFileName(file.name);
+  };
+
+  const handleDownloadCarouselAll = async () => {
+    const slug = (draft.coverHeadline || "nawaknow")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .slice(0, 36);
+    if (slide1Ref.current) {
+      downloadCanvasPng(slide1Ref.current, `${slug}-slide-1.png`);
+    }
+    if (slide2Ref.current) {
+      setTimeout(() => {
+        if (slide2Ref.current) {
+          downloadCanvasPng(slide2Ref.current, `${slug}-slide-2.png`);
+        }
+      }, 250);
+    }
+  };
+
+  const handleDownloadReelsTransparentPng = async () => {
+    const offscreen = document.createElement("canvas");
+    await renderReelsCanvas(offscreen, draft, palette, { transparent: true });
+    const slug = (draft.reelsHook || "nawaknow-reels")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .slice(0, 36);
+    downloadCanvasPng(offscreen, `${slug}-hook-overlay.png`);
+  };
+
+  const handleExportVideo = async () => {
+    if (!videoFileUrl) return;
+    setRenderProgress(1);
+    try {
+      const { blob, ext } = await exportVideoWithHook(
+        videoFileUrl,
+        draft,
+        palette,
+        hookSeconds,
+        (pct) => setRenderProgress(pct)
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `nawaknow-reels-hook.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (err) {
+      console.error("[studio] video export failed:", err);
+      alert("Gagal render video. Pastikan format video didukung browser (MP4/WebM).");
+    } finally {
+      setRenderProgress(null);
+    }
+  };
+
+  const handleCopyCaption = async () => {
+    await navigator.clipboard.writeText(draft.caption);
+    setCopiedCaption(true);
+    setTimeout(() => setCopiedCaption(false), 1800);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0C0F0A] text-[#F7FFF7]">
+      {/* Studio Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0C0F0A]/95 backdrop-blur">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1.5 text-xs font-medium text-[#F7FFF7]/80 transition hover:border-white/30 hover:text-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Web
+            </Link>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-heading text-base font-bold tracking-tight">
+                  Nawaknow Studio
+                </span>
+                <span className="rounded bg-[#B9F005] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0C0F0A]">
+                  Auto
+                </span>
+              </div>
+              <p className="text-xs text-[#F7FFF7]/55">
+                Pilih artikel → ganti warna palet → langsung export PNG / Reels
+              </p>
+            </div>
+          </div>
+
+          {/* Template Switcher */}
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] p-1">
+            {TEMPLATE_OPTIONS.map((tpl) => {
+              const active = draft.template === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() =>
+                    setDraft((prev) => ({ ...prev, template: tpl.id }))
+                  }
+                  className={`rounded-md px-3 py-1.5 text-left transition ${
+                    active
+                      ? "bg-[#B9F005] text-[#0C0F0A]"
+                      : "text-[#F7FFF7]/75 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <div className="text-xs font-semibold leading-tight">
+                    {tpl.label}
+                  </div>
+                  <div
+                    className={`text-[10px] ${
+                      active ? "text-[#0C0F0A]/75" : "text-[#F7FFF7]/45"
+                    }`}
+                  >
+                    {tpl.size}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto grid max-w-[1440px] grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
+        {/* LEFT COLUMN: Article Picker + Palette + Copy Editor */}
+        <section className="space-y-5 lg:col-span-5">
+          {/* 1. Article Feed Picker */}
+          <div className="rounded-xl border border-white/10 bg-[#141711] p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#B9F005]">
+                <Sparkles className="h-3.5 w-3.5" />
+                1. Sumber Artikel ({filteredArticles.length})
+              </div>
+              <div className="flex gap-1">
+                {["All", "News", "Releases", "Gigs"].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`rounded px-2 py-0.5 text-[11px] font-medium transition ${
+                      categoryFilter === cat
+                        ? "bg-white/15 text-white"
+                        : "text-white/50 hover:text-white/80"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="relative mb-3">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-white/40" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari judul berita, artis, atau gigs..."
+                className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-white/40 focus:border-[#B9F005] focus:outline-none"
+              />
+            </div>
+
+            <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+              {filteredArticles.map((item) => {
+                const isSelected = item.id === selectedId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectArticle(item)}
+                    className={`flex w-full items-start gap-2.5 rounded-lg border p-2 text-left transition ${
+                      isSelected
+                        ? "border-[#B9F005]/70 bg-[#B9F005]/10"
+                        : "border-white/5 bg-[#0C0F0A]/60 hover:border-white/20"
+                    }`}
+                  >
+                    {item.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={item.imageUrl}
+                        alt=""
+                        className="h-11 w-14 shrink-0 rounded object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded bg-white/5 text-[10px] text-white/30">
+                        No Img
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/80">
+                          {item.category}
+                        </span>
+                        <span className="truncate text-[10px] text-white/45">
+                          {item.source}
+                        </span>
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-xs font-medium leading-snug text-white">
+                        {item.title}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Nawaknow Brand Color Palette Switcher */}
+          <div className="rounded-xl border border-white/10 bg-[#141711] p-4">
+            <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#B9F005]">
+              <Palette className="h-3.5 w-3.5" />
+              2. Palet Warna Slide
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {PALETTE_PRESETS.map((preset) => {
+                const active = palette.id === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setPalette(preset)}
+                    className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                      active
+                        ? "border-[#B9F005] bg-[#B9F005]/10 text-white"
+                        : "border-white/10 bg-[#0C0F0A] text-white/75 hover:border-white/25"
+                    }`}
+                  >
+                    <span className="flex shrink-0 -space-x-1">
+                      <span
+                        className="h-4 w-4 rounded-full border border-white/25"
+                        style={{ backgroundColor: preset.primaryBg }}
+                      />
+                      <span
+                        className="h-4 w-4 rounded-full border border-white/25"
+                        style={{ backgroundColor: preset.slide2BodyBg }}
+                      />
+                    </span>
+                    <span className="truncate font-medium">{preset.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Custom Brand Swatch Overrides */}
+            <div className="mt-3 grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
+              <div>
+                <p className="mb-1.5 text-[11px] text-white/55">
+                  Warna Pita / Bar Utama
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {NAWA_COLORS.map((c) => (
+                    <button
+                      key={`primary-${c.id}`}
+                      type="button"
+                      title={c.name}
+                      onClick={() =>
+                        setPalette((prev) => ({
+                          ...prev,
+                          id: "custom",
+                          primaryBg: c.hex,
+                          primaryText: c.contrastText,
+                          slide2HeaderBg: c.hex,
+                          slide2HeaderText: c.contrastText,
+                          reelsBoxBg: c.hex,
+                          reelsBoxText: c.contrastText,
+                        }))
+                      }
+                      className={`h-6 w-6 rounded-full border transition ${
+                        palette.primaryBg === c.hex
+                          ? "scale-110 border-white ring-2 ring-[#B9F005]"
+                          : "border-white/25 hover:scale-105"
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-[11px] text-white/55">
+                  Background Slide 2
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {NAWA_COLORS.slice(0, 4).map((c) => (
+                    <button
+                      key={`s2-${c.id}`}
+                      type="button"
+                      title={c.name}
+                      onClick={() =>
+                        setPalette((prev) => ({
+                          ...prev,
+                          id: "custom",
+                          slide2BodyBg: c.hex,
+                          slide2BodyText: c.contrastText,
+                        }))
+                      }
+                      className={`h-6 w-6 rounded-full border transition ${
+                        palette.slide2BodyBg === c.hex
+                          ? "scale-110 border-white ring-2 ring-[#B9F005]"
+                          : "border-white/25 hover:scale-105"
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Content & Media Upload */}
+          <div className="space-y-3 rounded-xl border border-white/10 bg-[#141711] p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#B9F005]">
+              <Layers className="h-3.5 w-3.5" />
+              3. Konten & Foto
+            </div>
+
+            {/* Image Uploaders */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-white/20 bg-[#0C0F0A] px-3 py-2 text-xs text-white/80 transition hover:border-[#B9F005]">
+                <ImagePlus className="h-4 w-4 text-[#B9F005]" />
+                <span>Upload Foto Utama</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleImageUpload(e, "imageUrl")}
+                />
+              </label>
+
+              {draft.template === "carousel" && (
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-white/20 bg-[#0C0F0A] px-3 py-2 text-xs text-white/80 transition hover:border-[#B9F005]">
+                  <ImagePlus className="h-4 w-4 text-[#FF8E72]" />
+                  <span>Foto Slide 2 (Opsional)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleImageUpload(e, "secondaryImageUrl")}
+                  />
+                </label>
+              )}
+            </div>
+
+            {draft.template === "carousel" && (
+              <>
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Headline Slide 1
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={draft.coverHeadline}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, coverHeadline: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Subjudul Slide 2
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.detailSubheading}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        detailSubheading: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Poin Bullet Slide 2 (1 baris = 1 poin)
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={draft.bulletsText}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, bulletsText: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Paragraf Bawah Slide 2
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={draft.bottomText}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, bottomText: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                  />
+                </div>
+              </>
+            )}
+
+            {draft.template === "release" && (
+              <>
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Teks Lead Rilisan
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={draft.releaseLead}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, releaseLead: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Blurb Footer NAWRELEASE!
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={draft.releaseBlurb}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, releaseBlurb: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                  />
+                </div>
+              </>
+            )}
+
+            {draft.template === "reels" && (
+              <>
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Teks Hook 3 Detik Pertama (Otomatis UPPERCASE)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={draft.reelsHook}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, reelsHook: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs font-bold uppercase text-white focus:border-[#B9F005] focus:outline-none"
+                  />
+                </div>
+
+                <div className="rounded-lg border border-white/10 bg-[#0C0F0A] p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-medium text-white">
+                      <Film className="h-3.5 w-3.5 text-[#B9F005]" />
+                      Upload Klip Video YouTube (Opsional)
+                    </span>
+                    <select
+                      value={hookSeconds}
+                      onChange={(e) => setHookSeconds(Number(e.target.value))}
+                      className="rounded border border-white/15 bg-[#141711] px-2 py-0.5 text-[11px] text-white"
+                    >
+                      <option value={3}>Tampil 3 detik pertama</option>
+                      <option value={5}>Tampil 5 detik pertama</option>
+                      <option value={999}>Sepanjang video</option>
+                    </select>
+                  </div>
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-white/20 py-2.5 text-xs text-white/75 hover:border-[#B9F005]">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>
+                      {videoFileName
+                        ? `Terpilih: ${videoFileName}`
+                        : "Pilih file .mp4 / .mov / .webm"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="video/*"
+                      className="hidden"
+                      onChange={handleVideoUpload}
+                    />
+                  </label>
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+
+        {/* RIGHT COLUMN: Live Preview + Export + Caption */}
+        <section className="space-y-5 lg:col-span-7">
+          <div className="rounded-xl border border-white/10 bg-[#141711] p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-heading text-sm font-bold text-white">
+                  Live Preview (Resolusi Asli Siap Upload)
+                </h2>
+                <p className="text-xs text-white/50">
+                  {draft.template === "reels"
+                    ? "Format 9:16 (1080×1920) — IG Reels / TikTok / Shorts"
+                    : "Format 4:5 (1080×1350) — Instagram Feed / Carousel"}
+                </p>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-2">
+                {draft.template === "carousel" && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        slide1Ref.current &&
+                        downloadCanvasPng(slide1Ref.current, "nawaknow-slide-1.png")
+                      }
+                      className="border-white/15 bg-transparent text-xs text-white hover:bg-white/10"
+                    >
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      Slide 1
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        slide2Ref.current &&
+                        downloadCanvasPng(slide2Ref.current, "nawaknow-slide-2.png")
+                      }
+                      className="border-white/15 bg-transparent text-xs text-white hover:bg-white/10"
+                    >
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      Slide 2
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={handleDownloadCarouselAll}
+                      className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                    >
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      Download Semua
+                    </Button>
+                  </>
+                )}
+
+                {draft.template === "release" && (
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      releaseRef.current &&
+                      downloadCanvasPng(releaseRef.current, "nawaknow-release.png")
+                    }
+                    className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                  >
+                    <Download className="mr-1.5 h-3.5 w-3.5" />
+                    Download PNG (1080×1350)
+                  </Button>
+                )}
+
+                {draft.template === "reels" && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setReelsPreviewTransparent((v) => !v)}
+                      className="border-white/15 bg-transparent text-xs text-white hover:bg-white/10"
+                    >
+                      {reelsPreviewTransparent
+                        ? "Tampilkan Background"
+                        : "Mode Transparan"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={handleDownloadReelsTransparentPng}
+                      className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                    >
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      PNG Transparan
+                    </Button>
+                    {videoFileUrl && (
+                      <Button
+                        size="sm"
+                        disabled={renderProgress !== null}
+                        onClick={handleExportVideo}
+                        className="bg-[#FF8E72] text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
+                      >
+                        <Film className="mr-1.5 h-3.5 w-3.5" />
+                        {renderProgress !== null
+                          ? `Rendering ${renderProgress}%`
+                          : "Export Video + Hook"}
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Canvas Preview Area */}
+            {draft.template === "carousel" && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-medium text-white/50">
+                    Slide 1 — Cover
+                  </span>
+                  <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]">
+                    <canvas
+                      ref={slide1Ref}
+                      className="h-auto w-full object-contain"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-medium text-white/50">
+                    Slide 2 — Detail
+                  </span>
+                  <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]">
+                    <canvas
+                      ref={slide2Ref}
+                      className="h-auto w-full object-contain"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {draft.template === "release" && (
+              <div className="mx-auto max-w-[460px]">
+                <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]">
+                  <canvas
+                    ref={releaseRef}
+                    className="h-auto w-full object-contain"
+                  />
+                </div>
+              </div>
+            )}
+
+            {draft.template === "reels" && (
+              <div className="mx-auto max-w-[340px]">
+                <div
+                  className="overflow-hidden rounded-lg border border-white/10"
+                  style={
+                    reelsPreviewTransparent
+                      ? {
+                          backgroundImage:
+                            "linear-gradient(45deg, #222 25%, transparent 25%), linear-gradient(-45deg, #222 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #222 75%), linear-gradient(-45deg, transparent 75%, #222 75%)",
+                          backgroundSize: "20px 20px",
+                          backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0px",
+                        }
+                      : undefined
+                  }
+                >
+                  <canvas
+                    ref={reelsRef}
+                    className="h-auto w-full object-contain"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Caption Generator Box */}
+          <div className="rounded-xl border border-white/10 bg-[#141711] p-4">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#B9F005]">
+                Caption Siap Upload (IG / TikTok / Shorts)
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleCopyCaption}
+                className="h-7 border-white/15 bg-transparent px-2.5 text-xs text-white hover:bg-white/10"
+              >
+                {copiedCaption ? (
+                  <>
+                    <Check className="mr-1 h-3.5 w-3.5 text-[#B9F005]" />
+                    Tersalin
+                  </>
+                ) : (
+                  <>
+                    <Copy className="mr-1 h-3.5 w-3.5" />
+                    Copy Caption
+                  </>
+                )}
+              </Button>
+            </div>
+            <textarea
+              rows={5}
+              value={draft.caption}
+              onChange={(e) =>
+                setDraft((p) => ({ ...p, caption: e.target.value }))
+              }
+              className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] p-3 text-xs leading-relaxed text-white/90 focus:border-[#B9F005] focus:outline-none"
+            />
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
