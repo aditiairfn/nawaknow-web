@@ -112,7 +112,10 @@ function setupKurasiWebSheet_() {
       "MessageId",
       "FullBody",
       "ImageUrl",
+      "ImageCredit",
     ]);
+  } else if (!sheet.getRange(1, 10).getValue()) {
+    sheet.getRange(1, 10).setValue("ImageCredit");
   }
   return sheet;
 }
@@ -135,6 +138,7 @@ function setupDraftSheet_() {
       "MessageId",
       "FullBody",
       "ImageUrl",
+      "ImageCredit",
     ]);
     const statusRule = SpreadsheetApp.newDataValidation()
       .requireValueInList(["DRAFT", "PUBLISH", "PUBLISHED", "SKIP"], true)
@@ -148,6 +152,8 @@ function setupDraftSheet_() {
       )
       .build();
     sheet.getRange("F2:F500").setDataValidation(catRule);
+  } else if (!sheet.getRange(1, 11).getValue()) {
+    sheet.getRange(1, 11).setValue("ImageCredit");
   }
   return sheet;
 }
