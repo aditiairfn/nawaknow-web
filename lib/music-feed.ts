@@ -211,7 +211,7 @@ function parseCsv(text: string): string[][] {
 function buildGvizWebFeedUrl(csvUrl: string, sheetName = "WebFeed"): string | null {
   try {
     const parsed = new URL(csvUrl);
-    const match = parsed.pathname.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    const match = parsed.pathname.match(/\/spreadsheets\/d\/(?!e\/)([a-zA-Z0-9_-]+)/);
     if (!match) return null;
     return `${parsed.origin}/spreadsheets/d/${match[1]}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}`;
   } catch {
@@ -305,10 +305,13 @@ function buildStructuredReleaseSummary(
 
   // Jika artikel ditulis/diedit manual (dari DraftKurasi atau Redaksi), pertahankan seluruh paragrafnya
   if (!isRawPrEmail && fullBodyRaw && fullBodyRaw.trim().length > 40) {
-    const editedParagraphs = fullBodyRaw
+    const normalizedBody = fullBodyRaw
       .replace(/\r\n/g, "\n")
       .replace(/The post .*? appeared first on .*?\./gi, "")
-      .split(/\n{2,}/)
+      .trim();
+    const paragraphSeparator = /\n{2,}/.test(normalizedBody) ? /\n{2,}/ : /\n+/;
+    const editedParagraphs = normalizedBody
+      .split(paragraphSeparator)
       .map((p) => p.replace(/\s+/g, " ").trim())
       .filter((p) => p.length > 0);
 
@@ -443,6 +446,85 @@ async function fetchCsvRows(
   return { rows: parseCsv(text) };
 }
 
+type NormalizedSheetRow = {
+  date: string;
+  title: string;
+  excerpt: string;
+  url: string;
+  category: string;
+  source: string;
+  messageId: string;
+  fullBody: string;
+  imageUrl: string;
+  isCurated: boolean;
+};
+
+const PUBLISHED_STATUSES = new Set([
+  "PUBLISHED",
+  "PUBLISH",
+  "APPROVED",
+  "LIVE",
+  "READY",
+]);
+
+function mapSheetRowsByHeader(
+  rows: string[][],
+  options: { requirePublishedStatus?: boolean; isCurated: boolean }
+): NormalizedSheetRow[] {
+  if (rows.length < 2) return [];
+
+  const header = rows[0].map((h) => h.trim().toLowerCase());
+  const hasStatusCol = header.includes("status");
+  const idx = (name: string, fallback: number) => {
+    const found = header.indexOf(name);
+    if (found !== -1) return found;
+    return hasStatusCol ? fallback + 1 : fallback;
+  };
+
+  const statusIdx = header.indexOf("status");
+  const dateIdx = idx("date", 0);
+  const titleIdx = idx("title", 1);
+  const excerptIdx = idx("excerpt", 2);
+  const urlIdx = idx("url", 3);
+  const categoryIdx = idx("category", 4);
+  const sourceIdx = idx("source", 5);
+  const messageIdIdx = idx("messageid", 6);
+  const fullBodyIdx = idx("fullbody", 7);
+  const imageUrlIdx = idx("imageurl", 8);
+
+  const results: NormalizedSheetRow[] = [];
+
+  for (const cols of rows.slice(1)) {
+    if (options.requirePublishedStatus && statusIdx !== -1) {
+      const status = (cols[statusIdx] || "").trim().toUpperCase();
+      if (!PUBLISHED_STATUSES.has(status)) continue;
+    }
+
+    const title = (cols[titleIdx] || "").trim();
+    const messageId = (cols[messageIdIdx] || "").trim();
+    if (!title || messageId.startsWith("seed-")) continue;
+
+    results.push({
+      date: (cols[dateIdx] || "").trim(),
+      title,
+      excerpt: (cols[excerptIdx] || "").trim(),
+      url: (cols[urlIdx] || "").trim(),
+      category: (cols[categoryIdx] || "").trim(),
+      source: (cols[sourceIdx] || "").trim(),
+      messageId,
+      fullBody: (cols[fullBodyIdx] || "").trim(),
+      imageUrl: (cols[imageUrlIdx] || "").trim(),
+      isCurated: options.isCurated,
+    });
+  }
+
+  return results;
+}
+
+function rowPriorityScore(row: NormalizedSheetRow): number {
+  return (row.isCurated ? 10 : 0) + (row.imageUrl ? 1 : 0) + (row.fullBody ? 1 : 0);
+}
+
 export async function fetchFromGoogleSheetCsv(): Promise<{
   items: MusicFeedItem[];
   error?: string;
@@ -455,10 +537,14 @@ export async function fetchFromGoogleSheetCsv(): Promise<{
   try {
     const gvizEmailUrl = buildGvizWebFeedUrl(csvUrl, "WebFeed");
     const gvizKurasiUrl = buildGvizWebFeedUrl(csvUrl, "KurasiWeb");
+    const gvizDraftKurasiUrl = buildGvizWebFeedUrl(csvUrl, "DraftKurasi");
 
-    const [initialEmailResult, kurasiResult] = await Promise.all([
+    const [initialEmailResult, kurasiResult, draftKurasiResult] = await Promise.all([
       fetchCsvRows(gvizEmailUrl ?? csvUrl),
       gvizKurasiUrl ? fetchCsvRows(gvizKurasiUrl) : Promise.resolve({ rows: [] as string[][] }),
+      gvizDraftKurasiUrl
+        ? fetchCsvRows(gvizDraftKurasiUrl)
+        : Promise.resolve({ rows: [] as string[][] }),
     ]);
     let emailResult = initialEmailResult;
 
@@ -469,9 +555,18 @@ export async function fetchFromGoogleSheetCsv(): Promise<{
       }
     }
 
-    const emailRows = emailResult.rows.length >= 2 ? emailResult.rows.slice(1) : [];
-    const kurasiRows = kurasiResult.rows.length >= 2 ? kurasiResult.rows.slice(1) : [];
-    const combinedRows = [...emailRows, ...kurasiRows];
+    const kurasiRows = mapSheetRowsByHeader(kurasiResult.rows, {
+      isCurated: true,
+    });
+    const draftPublishedRows = mapSheetRowsByHeader(draftKurasiResult.rows, {
+      requirePublishedStatus: true,
+      isCurated: true,
+    });
+    const emailRows = mapSheetRowsByHeader(emailResult.rows, {
+      isCurated: false,
+    });
+
+    const combinedRows = [...kurasiRows, ...draftPublishedRows, ...emailRows];
 
     if (emailResult.error && combinedRows.length === 0) {
       console.error("[music-feed]", emailResult.error);
@@ -481,54 +576,47 @@ export async function fetchFromGoogleSheetCsv(): Promise<{
       return { items: [] };
     }
 
-    const rawRows = combinedRows.filter(
-      (cols) =>
-        cols[1] &&
-        cols[1].trim().length > 0 &&
-        !(cols[6] || "").trim().startsWith("seed-")
-    );
+    // Deduplicate by MessageId and normalized slug (prefer curated / newest / most complete row)
+    const dedupedBySlug = new Map<string, NormalizedSheetRow>();
+    const dedupedByMsgId = new Map<string, NormalizedSheetRow>();
 
-    // Deduplicate by MessageId and normalized slug (prefer newest / most complete row)
-    const dedupedMap = new Map<string, string[]>();
-    const seenMessageIds = new Set<string>();
+    const sortedRawRows = [...combinedRows].sort((a, b) => {
+      const dateDiff =
+        new Date(safeIsoDate(b.date)).getTime() -
+        new Date(safeIsoDate(a.date)).getTime();
+      if (dateDiff !== 0) return dateDiff;
+      return rowPriorityScore(b) - rowPriorityScore(a);
+    });
 
-    const sortedRawRows = [...rawRows].sort(
-      (a, b) =>
-        new Date(safeIsoDate(b[0])).getTime() -
-        new Date(safeIsoDate(a[0])).getTime()
-    );
-
-    for (const cols of sortedRawRows) {
-      const msgId = (cols[6] || "").trim();
-      const cleanedTitle = cleanNewsTitle(cols[1].trim()) || cols[1].trim();
+    for (const row of sortedRawRows) {
+      const cleanedTitle = cleanNewsTitle(row.title) || row.title;
       const slugKey = slugifyTitle(cleanedTitle);
+      const existing =
+        (row.messageId ? dedupedByMsgId.get(row.messageId) : undefined) ??
+        (slugKey ? dedupedBySlug.get(slugKey) : undefined);
 
-      if (msgId && seenMessageIds.has(msgId)) continue;
-      if (slugKey && dedupedMap.has(slugKey)) {
-        const existing = dedupedMap.get(slugKey)!;
-        const existingScore = (existing[8] ? 1 : 0) + (existing[7] ? 1 : 0);
-        const currentScore = (cols[8] ? 1 : 0) + (cols[7] ? 1 : 0);
-        if (currentScore <= existingScore) continue;
+      if (existing && rowPriorityScore(row) <= rowPriorityScore(existing)) {
+        continue;
       }
 
-      if (msgId) seenMessageIds.add(msgId);
-      if (slugKey) dedupedMap.set(slugKey, cols);
+      if (row.messageId) dedupedByMsgId.set(row.messageId, row);
+      if (slugKey) dedupedBySlug.set(slugKey, row);
     }
 
-    const uniqueRows = Array.from(dedupedMap.values()).slice(0, 100);
+    const uniqueRows = Array.from(dedupedBySlug.values()).slice(0, 100);
 
     const items = await Promise.all(
-      uniqueRows.map(async (cols, index) => {
-        const title = cleanNewsTitle(cols[1].trim()) || cols[1].trim();
+      uniqueRows.map(async (row, index) => {
+        const title = cleanNewsTitle(row.title) || row.title;
         const slug = slugifyTitle(title) || `nawaknow-release-${index}`;
-        const category = cols[4] || "NawRELEASE!";
-        const publicMediaUrl = sanitizePublicMediaUrl(cols[3]);
-        const source = cols[5] || "Nawaknow Editorial";
-        const imageUrl = await resolveMediaThumbnail(cols[8], publicMediaUrl);
+        const category = row.category || "NawRELEASE!";
+        const publicMediaUrl = sanitizePublicMediaUrl(row.url);
+        const source = row.source || "Nawaknow Editorial";
+        const imageUrl = await resolveMediaThumbnail(row.imageUrl, publicMediaUrl);
         const { summaryExcerpt, body } = buildStructuredReleaseSummary(
           title,
-          cols[2] || "",
-          cols[7],
+          row.excerpt,
+          row.fullBody,
           publicMediaUrl,
           category,
           source
@@ -537,7 +625,7 @@ export async function fetchFromGoogleSheetCsv(): Promise<{
         return {
           id: `sheet-${index}`,
           slug,
-          publishedAt: safeIsoDate(cols[0]),
+          publishedAt: safeIsoDate(row.date),
           title,
           excerpt: summaryExcerpt,
           url: `/posts/${slug}`,
