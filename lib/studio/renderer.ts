@@ -5,6 +5,8 @@ export const IG_HEIGHT = 1350;
 export const REELS_WIDTH = 1080;
 export const REELS_HEIGHT = 1920;
 
+const TEMPLATE_CACHE = new Map<string, HTMLImageElement>();
+
 function resolveProxiedImageUrl(src: string): string {
   if (!src) return "";
   if (src.startsWith("data:") || src.startsWith("blob:") || src.startsWith("/")) {
@@ -17,10 +19,19 @@ export async function loadCanvasImage(src: string): Promise<HTMLImageElement | n
   const resolved = resolveProxiedImageUrl(src);
   if (!resolved) return null;
 
+  if (resolved.startsWith("/templates/") && TEMPLATE_CACHE.has(resolved)) {
+    return TEMPLATE_CACHE.get(resolved) ?? null;
+  }
+
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
+    img.onload = () => {
+      if (resolved.startsWith("/templates/")) {
+        TEMPLATE_CACHE.set(resolved, img);
+      }
+      resolve(img);
+    };
     img.onerror = () => resolve(null);
     img.src = resolved;
   });
@@ -55,120 +66,104 @@ function drawCoverImage(
 }
 
 /**
- * Vector Nawaknow Infinity Mark (interlocking double-link loop)
+ * Tints an alpha-masked region from a template image into a solid color.
  */
-function drawInfinityMark(
+function drawTintedRegion(
   ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  width: number,
-  color: string,
-  withShadow = false
+  img: HTMLImageElement,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  tintColor: string
 ) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  const scale = width / 64;
-  ctx.scale(scale, scale);
+  const off = document.createElement("canvas");
+  off.width = sw;
+  off.height = sh;
+  const octx = off.getContext("2d");
+  if (!octx) return;
 
-  if (withShadow) {
-    ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-    ctx.shadowBlur = 16;
-    ctx.shadowOffsetY = 2;
-  }
+  octx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+  octx.globalCompositeOperation = "source-in";
+  octx.fillStyle = tintColor;
+  octx.fillRect(0, 0, sw, sh);
 
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 10;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-
-  // Left loop
-  ctx.beginPath();
-  ctx.arc(-13, 0, 13, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Right loop
-  ctx.beginPath();
-  ctx.arc(13, 0, 13, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Inner bridge highlight
-  ctx.beginPath();
-  ctx.moveTo(-4, -9);
-  ctx.lineTo(4, 9);
-  ctx.stroke();
-
-  ctx.restore();
+  ctx.drawImage(off, 0, 0, sw, sh, dx, dy, dw, dh);
 }
 
 /**
- * Vector "nawaKNOW" wordmark (lowercase "nawa" + bold uppercase "KNOW")
+ * Extracts the bottom NAWRELEASE! footer bar from weekly.png, removes its
+ * burgundy background, and recolors the white blurb + NAWRELEASE! logo
+ * to the chosen contrast text color.
  */
-function drawNawaWordmark(
+function drawRecoloredWeeklyFooter(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  fontSize: number,
-  color: string,
-  align: "left" | "right" = "left",
-  withShadow = false
+  weeklyImg: HTMLImageElement,
+  footerY: number,
+  footerH: number,
+  textColor: string
 ) {
-  ctx.save();
-  if (withShadow) {
-    ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-    ctx.shadowBlur = 14;
-    ctx.shadowOffsetY = 2;
+  const off = document.createElement("canvas");
+  off.width = IG_WIDTH;
+  off.height = footerH;
+  const octx = off.getContext("2d");
+  if (!octx) return;
+
+  octx.drawImage(
+    weeklyImg,
+    0,
+    footerY,
+    IG_WIDTH,
+    footerH,
+    0,
+    0,
+    IG_WIDTH,
+    footerH
+  );
+
+  const imgData = octx.getImageData(0, 0, IG_WIDTH, footerH);
+  const data = imgData.data;
+
+  // Parse target RGB
+  const tmp = document.createElement("canvas");
+  tmp.width = 1;
+  tmp.height = 1;
+  const tctx = tmp.getContext("2d");
+  let tr = 247;
+  let tg = 255;
+  let tb = 247;
+  if (tctx) {
+    tctx.fillStyle = textColor;
+    tctx.fillRect(0, 0, 1, 1);
+    const p = tctx.getImageData(0, 0, 1, 1).data;
+    tr = p[0];
+    tg = p[1];
+    tb = p[2];
   }
 
-  ctx.fillStyle = color;
-  ctx.textBaseline = "middle";
+  // Background in weekly.png footer is #74121D (rgb ~116, 18, 29); text/logo is white (#FFFFFF)
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const a = data[i + 3];
+    if (a === 0) continue;
 
-  const nawaFont = `700 ${fontSize}px "Switzer", system-ui, sans-serif`;
-  const knowFont = `800 ${Math.round(fontSize * 1.02)}px "Switzer", system-ui, sans-serif`;
+    // Measure whiteness/luminance relative to burgundy background
+    const minChannel = Math.min(r, g, b);
+    const alphaWeight = Math.max(0, Math.min(1, (minChannel - 30) / 170));
+    data[i] = tr;
+    data[i + 1] = tg;
+    data[i + 2] = tb;
+    data[i + 3] = Math.round(a * alphaWeight);
+  }
 
-  ctx.font = nawaFont;
-  const nawaWidth = ctx.measureText("nawa").width;
-  ctx.font = knowFont;
-  const knowWidth = ctx.measureText("KNOW").width;
-  const totalWidth = nawaWidth + knowWidth;
-
-  const startX = align === "right" ? x - totalWidth : x;
-
-  ctx.textAlign = "left";
-  ctx.font = nawaFont;
-  ctx.fillText("nawa", startX, y);
-
-  ctx.font = knowFont;
-  ctx.fillText("KNOW", startX + nawaWidth - 1, y);
-
-  ctx.restore();
-}
-
-function drawNawreleaseBadge(
-  ctx: CanvasRenderingContext2D,
-  rightX: number,
-  centerY: number,
-  fontSize: number,
-  color: string
-) {
-  ctx.save();
-  ctx.fillStyle = color;
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
-
-  const nawaFont = `700 ${fontSize}px "Switzer", system-ui, sans-serif`;
-  const releaseFont = `800 ${fontSize}px "Switzer", system-ui, sans-serif`;
-
-  ctx.font = nawaFont;
-  const w1 = ctx.measureText("naw").width;
-  ctx.font = releaseFont;
-  const w2 = ctx.measureText("RELEASE!").width;
-
-  const startX = rightX - (w1 + w2);
-  ctx.font = nawaFont;
-  ctx.fillText("naw", startX, centerY);
-  ctx.font = releaseFont;
-  ctx.fillText("RELEASE!", startX + w1 - 1, centerY);
-  ctx.restore();
+  octx.putImageData(imgData, 0, 0);
+  ctx.drawImage(off, 0, footerY);
 }
 
 function wrapTextLines(
@@ -199,7 +194,6 @@ function wrapTextLines(
   if (!maxLines || lines.length < maxLines) {
     lines.push(current);
   } else if (lines.length === maxLines) {
-    // Append ellipsis if truncated
     const lastIdx = lines.length - 1;
     let last = lines[lastIdx];
     while (last.length > 3 && ctx.measureText(`${last}...`).width > maxWidth) {
@@ -215,7 +209,7 @@ function wrapTextLines(
 
 /**
  * 1. Carousel Slide 1 (Cover) — 1080 x 1350
- * Matches on top 1.png + dwp 26 1-2.jpg
+ * Composites user's actual /templates/on-top-1.png directly on top.
  */
 export async function renderCarouselSlide1(
   canvas: HTMLCanvasElement,
@@ -231,27 +225,19 @@ export async function renderCarouselSlide1(
     await document.fonts.ready;
   }
 
-  // Background fallback
   ctx.fillStyle = "#161813";
   ctx.fillRect(0, 0, IG_WIDTH, IG_HEIGHT);
 
-  const img = await loadCanvasImage(draft.imageUrl);
+  const [img, onTopTemplate] = await Promise.all([
+    loadCanvasImage(draft.imageUrl),
+    loadCanvasImage("/templates/on-top-1.png"),
+  ]);
+
   if (img) {
     drawCoverImage(ctx, img, 0, 0, IG_WIDTH, IG_HEIGHT, 0.35);
   }
 
-  // Top subtle gradient for logo legibility
-  const topGrad = ctx.createLinearGradient(0, 0, 0, 180);
-  topGrad.addColorStop(0, "rgba(12, 15, 10, 0.55)");
-  topGrad.addColorStop(1, "rgba(12, 15, 10, 0)");
-  ctx.fillStyle = topGrad;
-  ctx.fillRect(0, 0, IG_WIDTH, 180);
-
-  // Top-left Infinity + Top-right nawaKNOW (on top 1.png)
-  drawInfinityMark(ctx, 102, 74, 56, "#F7FFF7", true);
-  drawNawaWordmark(ctx, IG_WIDTH - 68, 74, 34, "#F7FFF7", "right", true);
-
-  // Lower-third solid band (leaving ~130px of photo visible underneath like dwp 26 1-2.jpg)
+  // Lower-third solid band (matching dwp 26 1-2.jpg)
   const headline = draft.coverHeadline.trim() || "Judul Berita / Gigs Nawaknow";
   ctx.font = `700 62px "Switzer", system-ui, sans-serif`;
   const lines = wrapTextLines(ctx, headline, IG_WIDTH - 144, 4);
@@ -273,11 +259,17 @@ export async function renderCarouselSlide1(
   lines.forEach((line, idx) => {
     ctx.fillText(line, 72, textStartY + idx * lineHeight);
   });
+
+  // Composite user's exact on-top-1.png template
+  if (onTopTemplate) {
+    ctx.drawImage(onTopTemplate, 0, 0, IG_WIDTH, IG_HEIGHT);
+  }
 }
 
 /**
  * 2. Carousel Slide 2 (Detail Summary) — 1080 x 1350
- * Matches dwp 26 2.jpg
+ * Uses the authentic top logo bar cropped from /templates/weekly.png
+ * (nawaKNOW left + infinity mark right, matching dwp 26 2.jpg).
  */
 export async function renderCarouselSlide2(
   canvas: HTMLCanvasElement,
@@ -298,12 +290,35 @@ export async function renderCarouselSlide2(
   ctx.fillRect(0, 0, IG_WIDTH, IG_HEIGHT);
 
   // Top Header Bar
-  const headerH = 122;
+  const headerH = 128;
   ctx.fillStyle = palette.slide2HeaderBg;
   ctx.fillRect(0, 0, IG_WIDTH, headerH);
 
-  drawNawaWordmark(ctx, 78, headerH / 2 + 2, 34, palette.slide2HeaderText, "left");
-  drawInfinityMark(ctx, IG_WIDTH - 104, headerH / 2 + 2, 56, palette.slide2HeaderText);
+  const [img, weeklyTemplate] = await Promise.all([
+    loadCanvasImage(draft.secondaryImageUrl || draft.imageUrl),
+    loadCanvasImage("/templates/weekly.png"),
+  ]);
+
+  if (weeklyTemplate) {
+    // Crop top 128px from weekly.png (authentic nawaKNOW + infinity mark)
+    if (palette.slide2HeaderText.toUpperCase() === "#F7FFF7") {
+      ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, headerH, 0, 0, IG_WIDTH, headerH);
+    } else {
+      drawTintedRegion(
+        ctx,
+        weeklyTemplate,
+        0,
+        0,
+        IG_WIDTH,
+        headerH,
+        0,
+        0,
+        IG_WIDTH,
+        headerH,
+        palette.slide2HeaderText
+      );
+    }
+  }
 
   // Centered Landscape Inset Photo
   const photoX = 86;
@@ -314,7 +329,6 @@ export async function renderCarouselSlide2(
   ctx.fillStyle = "#1E201B";
   ctx.fillRect(photoX, photoY, photoW, photoH);
 
-  const img = await loadCanvasImage(draft.secondaryImageUrl || draft.imageUrl);
   if (img) {
     drawCoverImage(ctx, img, photoX, photoY, photoW, photoH, 0.42);
   }
@@ -328,7 +342,6 @@ export async function renderCarouselSlide2(
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
 
-  // Subheading
   ctx.font = `700 32px "Switzer", system-ui, sans-serif`;
   const subLines = wrapTextLines(ctx, draft.detailSubheading, maxContentW, 2);
   subLines.forEach((line) => {
@@ -338,14 +351,12 @@ export async function renderCarouselSlide2(
 
   cursorY += 26;
 
-  // Bullet Heading (e.g. ✨ Poin Penting:)
   if (draft.bulletHeading.trim()) {
     ctx.font = `600 30px "Switzer", system-ui, sans-serif`;
     ctx.fillText(draft.bulletHeading.trim(), contentX, cursorY);
     cursorY += 42;
   }
 
-  // Bullet Items
   const bullets = draft.bulletsText
     .split("\n")
     .map((b) => b.replace(/^[•\-*]\s*/, "").trim())
@@ -364,7 +375,6 @@ export async function renderCarouselSlide2(
 
   cursorY += 26;
 
-  // Bottom Section (e.g. 🎧 Konteks & Detail:)
   if (draft.bottomHeading.trim() && cursorY < IG_HEIGHT - 120) {
     ctx.font = `600 30px "Switzer", system-ui, sans-serif`;
     ctx.fillText(draft.bottomHeading.trim(), contentX, cursorY);
@@ -384,7 +394,7 @@ export async function renderCarouselSlide2(
 
 /**
  * 3. Release Template (NAWRELEASE!) — 1080 x 1350
- * Matches weekly.png & weekly contoh.png
+ * Composites user's actual /templates/weekly.png directly!
  */
 export async function renderReleaseSlide(
   canvas: HTMLCanvasElement,
@@ -403,30 +413,24 @@ export async function renderReleaseSlide(
   ctx.fillStyle = "#161813";
   ctx.fillRect(0, 0, IG_WIDTH, IG_HEIGHT);
 
-  const img = await loadCanvasImage(draft.imageUrl);
+  const [img, weeklyTemplate] = await Promise.all([
+    loadCanvasImage(draft.imageUrl),
+    loadCanvasImage("/templates/weekly.png"),
+  ]);
+
   if (img) {
     drawCoverImage(ctx, img, 0, 0, IG_WIDTH, IG_HEIGHT, 0.3);
   }
 
-  // Top vignette
-  const topGrad = ctx.createLinearGradient(0, 0, 0, 170);
-  topGrad.addColorStop(0, "rgba(12, 15, 10, 0.5)");
-  topGrad.addColorStop(1, "rgba(12, 15, 10, 0)");
-  ctx.fillStyle = topGrad;
-  ctx.fillRect(0, 0, IG_WIDTH, 170);
-
-  // Bottom dark vignette for white lead text
+  // Dark gradient behind lead copy
   const footerH = 186;
-  const bottomGrad = ctx.createLinearGradient(0, IG_HEIGHT - footerH - 460, 0, IG_HEIGHT - footerH);
+  const footerY = IG_HEIGHT - footerH;
+  const bottomGrad = ctx.createLinearGradient(0, footerY - 460, 0, footerY);
   bottomGrad.addColorStop(0, "rgba(12, 15, 10, 0)");
   bottomGrad.addColorStop(0.55, "rgba(12, 15, 10, 0.68)");
   bottomGrad.addColorStop(1, "rgba(12, 15, 10, 0.92)");
   ctx.fillStyle = bottomGrad;
-  ctx.fillRect(0, IG_HEIGHT - footerH - 460, IG_WIDTH, 460);
-
-  // Top-left nawaKNOW + Top-right Infinity (matches weekly.png)
-  drawNawaWordmark(ctx, 74, 74, 34, "#F7FFF7", "left", true);
-  drawInfinityMark(ctx, IG_WIDTH - 104, 74, 56, "#F7FFF7", true);
+  ctx.fillRect(0, footerY - 460, IG_WIDTH, 460);
 
   // Lead text above footer bar
   ctx.fillStyle = "#F7FFF7";
@@ -435,39 +439,43 @@ export async function renderReleaseSlide(
   ctx.font = `600 40px "Switzer", system-ui, sans-serif`;
   const leadLines = wrapTextLines(ctx, draft.releaseLead, IG_WIDTH - 148, 5);
   const leadLineH = 52;
-  const leadStartY = IG_HEIGHT - footerH - 48 - leadLines.length * leadLineH;
+  const leadStartY = footerY - 48 - leadLines.length * leadLineH;
   leadLines.forEach((line, idx) => {
     ctx.fillText(line, 74, leadStartY + idx * leadLineH);
   });
 
-  // Bottom Footer Bar (default Burgundy #74121D, switchable by palette)
-  const footerY = IG_HEIGHT - footerH;
-  ctx.fillStyle = palette.primaryBg;
-  ctx.fillRect(0, footerY, IG_WIDTH, footerH);
-
-  // Left blurb
-  ctx.fillStyle = palette.primaryText;
-  ctx.font = `400 18px "Switzer", system-ui, sans-serif`;
-  const blurbLines = wrapTextLines(ctx, draft.releaseBlurb, 540, 4);
-  const blurbStartY = footerY + (footerH - blurbLines.length * 24) / 2;
-  blurbLines.forEach((line, idx) => {
-    ctx.fillText(line, 74, blurbStartY + idx * 24);
-  });
-
-  // Right NAWRELEASE! mark
-  drawNawreleaseBadge(ctx, IG_WIDTH - 74, footerY + footerH / 2, 34, palette.primaryText);
+  if (weeklyTemplate) {
+    if (palette.primaryBg.toUpperCase() === "#74121D") {
+      // Exact 1:1 original weekly.png overlay!
+      ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, IG_HEIGHT);
+    } else {
+      // Top logo bar straight from weekly.png
+      ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, footerY, 0, 0, IG_WIDTH, footerY);
+      // Recolored footer bar + authentic NAWRELEASE! logo & blurb
+      ctx.fillStyle = palette.primaryBg;
+      ctx.fillRect(0, footerY, IG_WIDTH, footerH);
+      drawRecoloredWeeklyFooter(ctx, weeklyTemplate, footerY, footerH, palette.primaryText);
+    }
+  }
 }
 
 /**
  * 4. Reels / YouTube 3-Sec Hook Overlay — 1080 x 1920
- * Matches contoh reels.png
+ * Uses the authentic infinity + nawaKNOW tag cropped from /templates/contoh-reels.png.
  */
 export function drawReelsHookOverlay(
   ctx: CanvasRenderingContext2D,
   draft: StudioDraft,
-  palette: PalettePreset
+  palette: PalettePreset,
+  reelsTemplate?: HTMLImageElement | null
 ) {
-  const hookText = (draft.reelsHook.trim() || draft.coverHeadline.trim() || "BREAKING MUSIC NEWS").toUpperCase();
+  const hookText = (
+    draft.reelsHook.trim() ||
+    draft.coverHeadline.trim() ||
+    "BREAKING MUSIC NEWS"
+  ).toUpperCase();
+
+  // Coordinates aligned with contoh-reels.png (1080x1920)
   const boxX = 140;
   const boxW = 804;
   const padX = 28;
@@ -478,43 +486,38 @@ export function drawReelsHookOverlay(
   const lines = wrapTextLines(ctx, hookText, boxW - padX * 2, 3);
   const lineH = 48;
   const boxH = Math.max(120, lines.length * lineH + padY * 2);
-  const boxY = 1235;
+  const boxY = 1254;
 
-  // Solid hard shadow behind main box (bottom-left rounded like contoh reels.png)
-  const shadowOffsetX = -14;
-  const shadowOffsetY = 16;
+  // Hard black shadow behind box (matching contoh-reels.png)
   ctx.fillStyle = "#0C0F0A";
   ctx.beginPath();
-  ctx.roundRect(
-    boxX + shadowOffsetX,
-    boxY + shadowOffsetY,
-    boxW,
-    boxH,
-    [14, 0, 14, 18]
-  );
+  ctx.roundRect(boxX - 14, boxY + 16, boxW, boxH, [14, 0, 14, 18]);
   ctx.fill();
 
   // Main headline box
   ctx.fillStyle = palette.reelsBoxBg;
   ctx.fillRect(boxX, boxY, boxW, boxH);
 
-  // Small top-right brand tag
-  const tagW = 324;
-  const tagH = 58;
-  const tagX = boxX + boxW - tagW;
-  const tagY = boxY - tagH;
+  // Authentic infinity + nawaKNOW tag cropped directly from contoh-reels.png
+  if (reelsTemplate) {
+    const srcTagX = 620;
+    const srcTagY = 1178;
+    const srcTagW = 330;
+    const srcTagH = 76;
+    ctx.drawImage(
+      reelsTemplate,
+      srcTagX,
+      srcTagY,
+      srcTagW,
+      srcTagH,
+      boxX + boxW - srcTagW,
+      boxY - srcTagH,
+      srcTagW,
+      srcTagH
+    );
+  }
 
-  // Thin accent line above tag
-  ctx.fillStyle = palette.reelsBoxBg;
-  ctx.fillRect(tagX, tagY - 6, tagW, 6);
-
-  ctx.fillStyle = palette.reelsTagBg;
-  ctx.fillRect(tagX, tagY, tagW, tagH);
-
-  drawInfinityMark(ctx, tagX + 46, tagY + tagH / 2, 38, palette.reelsTagText);
-  drawNawaWordmark(ctx, tagX + 86, tagY + tagH / 2 + 1, 24, palette.reelsTagText, "left");
-
-  // Headline text inside main box
+  // Dynamic headline text
   ctx.fillStyle = palette.reelsBoxText;
   ctx.font = `800 38px "Switzer", system-ui, sans-serif`;
   ctx.textAlign = "left";
@@ -544,11 +547,15 @@ export async function renderReelsCanvas(
 
   ctx.clearRect(0, 0, REELS_WIDTH, REELS_HEIGHT);
 
+  const [img, reelsTemplate] = await Promise.all([
+    options.transparent ? Promise.resolve(null) : loadCanvasImage(draft.imageUrl),
+    loadCanvasImage("/templates/contoh-reels.png"),
+  ]);
+
   if (!options.transparent) {
     ctx.fillStyle = "#141612";
     ctx.fillRect(0, 0, REELS_WIDTH, REELS_HEIGHT);
 
-    const img = await loadCanvasImage(draft.imageUrl);
     if (img) {
       drawCoverImage(ctx, img, 0, 0, REELS_WIDTH, REELS_HEIGHT, 0.35);
       ctx.fillStyle = "rgba(12, 15, 10, 0.25)";
@@ -556,7 +563,7 @@ export async function renderReelsCanvas(
     }
   }
 
-  drawReelsHookOverlay(ctx, draft, palette);
+  drawReelsHookOverlay(ctx, draft, palette, reelsTemplate);
 }
 
 export function downloadCanvasPng(canvas: HTMLCanvasElement, filename: string) {
@@ -588,6 +595,8 @@ export async function exportVideoWithHook(
     await document.fonts.ready;
   }
 
+  const reelsTemplate = await loadCanvasImage("/templates/contoh-reels.png");
+
   const video = document.createElement("video");
   video.src = videoUrl;
   video.crossOrigin = "anonymous";
@@ -614,7 +623,6 @@ export async function exportVideoWithHook(
   const ext = mimeType.includes("mp4") ? "mp4" : "webm";
 
   const canvasStream = canvas.captureStream(30);
-  // Attempt to capture audio track if available
   const videoWithCapture = video as HTMLVideoElement & {
     captureStream?: () => MediaStream;
     mozCaptureStream?: () => MediaStream;
@@ -657,7 +665,6 @@ export async function exportVideoWithHook(
         return;
       }
 
-      // Draw video cropped to 9:16 cover
       const vw = video.videoWidth || 1080;
       const vh = video.videoHeight || 1920;
       const vRatio = vw / vh;
@@ -680,7 +687,7 @@ export async function exportVideoWithHook(
       ctx.drawImage(video, sx, sy, sw, sh, 0, 0, REELS_WIDTH, REELS_HEIGHT);
 
       if (video.currentTime <= hookSeconds) {
-        drawReelsHookOverlay(ctx, draft, palette);
+        drawReelsHookOverlay(ctx, draft, palette, reelsTemplate);
       }
 
       onProgress?.(Math.min(99, Math.round((video.currentTime / duration) * 100)));
