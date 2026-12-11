@@ -21,18 +21,13 @@ export default function LoginPage() {
           <CardHeader>
             <CardTitle className="font-heading text-2xl">Sign in</CardTitle>
             <p className="text-sm text-muted-foreground">
-              Masuk ke akun Nawaknow Media atau panel redaksi.
+              Masuk atau berlangganan pembaruan Nawaknow Media dengan akun Google.
             </p>
           </CardHeader>
           <CardContent>
             <LoginRedirect />
             <LoginForm />
             <p className="mt-6 text-center text-sm text-muted-foreground">
-              Belum punya akun?{" "}
-              <Link href="/register" className="font-medium text-foreground underline-offset-4 hover:underline">
-                Daftar / Subscribe
-              </Link>
-              {" · "}
               <Link href="/" className="underline-offset-4 hover:underline">
                 Kembali ke beranda
               </Link>
