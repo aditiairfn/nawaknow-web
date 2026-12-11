@@ -7,15 +7,18 @@ const COVER_FOLDER_NAME = "Nawaknow Public Press Covers";
 const GMAIL_QUERY =
   'in:anywhere -in:trash (subject:"Nowuknow_" OR subject:"Press Release" OR subject:"Siaran Pers" OR subject:"Rilis" OR subject:"Media Partner") newer_than:30d';
 
-const LOCAL_RSS_FEEDS = [
-  { name: "Pophariini", url: "https://pophariini.com/feed/", category: "NawaKNOW News" },
-  { name: "Whiteboard Journal", url: "https://www.whiteboardjournal.com/feed/", category: "NawaKNOW News" },
+const RSS_FEEDS = [
+  { name: "Pophariini", url: "https://pophariini.com/feed/", category: "NawaKNOW News", lang: "id" },
+  { name: "Whiteboard Journal", url: "https://www.whiteboardjournal.com/feed/", category: "NawaKNOW News", lang: "id" },
+  { name: "NME Music", url: "https://www.nme.com/news/music/feed", category: "NawaKNOW News", lang: "en" },
+  { name: "Pitchfork", url: "https://pitchfork.com/feed/feed-news/rss", category: "NawaKNOW News", lang: "en" },
+  { name: "Consequence", url: "https://consequence.net/feed/", category: "NawaKNOW News", lang: "en" },
 ];
 
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("Nawaknow Editorial")
-    .addItem("Tarik Berita Lokal ke Draft", "syncLocalRssToDrafts")
+    .addItem("Tarik Berita Lokal & Luar ke Draft", "syncLocalRssToDrafts")
     .addItem("Terbitkan Draft (Status = PUBLISH)", "publishApprovedDrafts")
     .addSeparator()
     .addItem("Sinkronkan Email PR Sekarang", "syncPressReleasesFromGmail")
@@ -398,7 +401,7 @@ function syncLocalRssToDrafts() {
     const contentNs = XmlService.getNamespace("http://purl.org/rss/1.0/modules/content/");
     const mediaNs = XmlService.getNamespace("http://search.yahoo.com/mrss/");
 
-    LOCAL_RSS_FEEDS.forEach((feed) => {
+    RSS_FEEDS.forEach((feed) => {
       try {
         const res = UrlFetchApp.fetch(feed.url, { muteHttpExceptions: true });
         if (res.getResponseCode() !== 200) return;
@@ -407,17 +410,17 @@ function syncLocalRssToDrafts() {
         const channel = doc.getRootElement().getChild("channel");
         if (!channel) return;
 
-        const items = channel.getChildren("item").slice(0, 8);
+        const items = channel.getChildren("item").slice(0, 6);
         items.forEach((item) => {
-          const title = (item.getChildText("title") || "").trim();
+          const rawTitle = (item.getChildText("title") || "").trim();
           const link = (item.getChildText("link") || "").trim();
-          const titleKey = normalizeTitleKey_(title);
-          if (!title || !link || knownIds.has(link) || (titleKey && knownTitles.has(titleKey))) {
+          const rawTitleKey = normalizeTitleKey_(rawTitle);
+          if (!rawTitle || !link || knownIds.has(link) || (rawTitleKey && knownTitles.has(rawTitleKey))) {
             return;
           }
 
           knownIds.add(link);
-          if (titleKey) knownTitles.add(titleKey);
+          if (rawTitleKey) knownTitles.add(rawTitleKey);
 
           const pubRaw = item.getChildText("pubDate");
           const isoDate = pubRaw ? new Date(pubRaw).toISOString() : new Date().toISOString();
@@ -425,7 +428,24 @@ function syncLocalRssToDrafts() {
             item.getChildText("encoded", contentNs) ||
             item.getChildText("description") ||
             "";
-          const cleanBody = stripHtmlToParagraphs(rawHtml).slice(0, 4000);
+          let cleanBody = stripHtmlToParagraphs(rawHtml).slice(0, 4000);
+          let title = rawTitle;
+
+          if (feed.lang === "en") {
+            try {
+              title = LanguageApp.translate(rawTitle, "en", "id");
+              cleanBody = cleanBody
+                .split(/\n{2,}/)
+                .map((p) => (p.trim() ? LanguageApp.translate(p.trim().slice(0, 4000), "en", "id") : ""))
+                .filter(Boolean)
+                .join("\n\n")
+                .slice(0, 4000);
+              const translatedKey = normalizeTitleKey_(title);
+              if (translatedKey && knownTitles.has(translatedKey)) return;
+              if (translatedKey) knownTitles.add(translatedKey);
+            } catch (err) {}
+          }
+
           const flat = cleanBody.replace(/\s+/g, " ").trim();
           const excerpt = flat.length > 180 ? flat.slice(0, 177) + "..." : flat;
           const autoCategory = detectCategory_(title, flat, feed.category);
@@ -435,8 +455,27 @@ function syncLocalRssToDrafts() {
           if (mediaEl && mediaEl.getAttribute("url")) {
             imageUrl = mediaEl.getAttribute("url").getValue();
           } else {
+            const enclosureEl = item.getChild("enclosure");
+            if (enclosureEl && enclosureEl.getAttribute("url")) {
+              const encType = enclosureEl.getAttribute("type") ? enclosureEl.getAttribute("type").getValue() : "";
+              if (!encType || encType.indexOf("image/") === 0) {
+                imageUrl = enclosureEl.getAttribute("url").getValue();
+              }
+            }
+          }
+          if (!imageUrl) {
             const imgMatch = rawHtml.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/i);
             if (imgMatch) imageUrl = imgMatch[1];
+          }
+          if (!imageUrl) {
+            try {
+              const pageRes = UrlFetchApp.fetch(link, { muteHttpExceptions: true, followRedirects: true });
+              if (pageRes.getResponseCode() === 200) {
+                const pageHtml = (pageRes.getContentText() || "").slice(0, 60000);
+                const ogMatch = pageHtml.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']/i);
+                if (ogMatch) imageUrl = ogMatch[1].replace(/&amp;/g, "&").trim();
+              }
+            } catch (err) {}
           }
 
           draftSheet.appendRow([
@@ -444,9 +483,9 @@ function syncLocalRssToDrafts() {
             isoDate,
             title,
             excerpt,
-            link,
+            "",
             autoCategory,
-            "Kurasi Nawaknow (via " + feed.name + ")",
+            "Redaksi Nawaknow",
             link,
             cleanBody,
             imageUrl,
