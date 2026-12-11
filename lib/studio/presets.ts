@@ -195,26 +195,6 @@ export function formatReleaseLead(rawLead: string): string {
     }
   }
 
-  // Keep within ~205 chars without cutting off mid-sentence
-  if (text.length > 205) {
-    const sentences = text.split(/(?<=[.!?])\s+/);
-    let result = "";
-    for (const s of sentences) {
-      const candidate = result ? `${result} ${s}` : s;
-      if (candidate.length <= 215) {
-        result = candidate;
-      } else {
-        break;
-      }
-    }
-    if (result.length >= 60) {
-      return result;
-    }
-    const cut = text.slice(0, 202);
-    const lastSpace = cut.lastIndexOf(" ");
-    return `${(lastSpace > 120 ? cut.slice(0, lastSpace) : cut).trim()}...`;
-  }
-
   return text;
 }
 
@@ -241,10 +221,11 @@ export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
     item.excerpt ||
     `Simak selengkapnya di nawaknow.id (${item.source}).`;
 
+  const firstPara = rawParagraphs[0] || item.excerpt || `${item.title} resmi meluncur minggu ini.`;
   const rawReleaseLead =
-    rawParagraphs[0] ||
-    item.excerpt ||
-    `${item.title} resmi meluncur minggu ini.`;
+    firstPara.length < 220 && rawParagraphs[1]
+      ? `${firstPara} ${rawParagraphs[1]}`
+      : firstPara;
   const releaseLead = formatReleaseLead(rawReleaseLead);
 
   const reelsHook = item.title

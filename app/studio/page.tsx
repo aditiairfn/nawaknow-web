@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function StudioPage() {
-  const articles = await getLiveMusicNews(30);
+  const articles = await getLiveMusicNews(200);
 
   return <StudioWorkspace articles={articles} />;
 }

@@ -300,7 +300,7 @@ function measureAndDrawRichSwitzer(
   maxWidth: number,
   fontSize = 40,
   lineHeight = 50,
-  maxLines = 4
+  maxLines = 7
 ) {
   const words = tokenizeRichWords(text);
   if (words.length === 0) return;
@@ -611,7 +611,7 @@ export async function renderReleaseSlide(
     IG_WIDTH - 140,
     40,
     50,
-    4
+    7
   );
 }
 
@@ -642,7 +642,7 @@ export function drawReelsHookOverlay(
   for (const size of [52, 46, 40]) {
     fontSize = size;
     lineH = Math.round(size * 1.18);
-    ctx.font = `700 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    ctx.font = `800 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
     lines = wrapTextLines(ctx, hookText, boxW - padX * 2, 3);
     if (lines.length * lineH <= boxH - 28) break;
   }
@@ -674,7 +674,7 @@ export function drawReelsHookOverlay(
   }
 
   ctx.fillStyle = palette.reelsBoxText;
-  ctx.font = `700 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+  ctx.font = `800 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   const textStartY = boxY + (boxH - lines.length * lineH) / 2 + 2;
