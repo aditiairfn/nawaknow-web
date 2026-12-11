@@ -334,9 +334,6 @@ function measureAndDrawRichSwitzer(
   ctx.fillStyle = "#F7FFF7";
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
-  ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
-  ctx.shadowBlur = 12;
-  ctx.shadowOffsetY = 2;
 
   lines.forEach((line, lineIdx) => {
     let cursorX = x;
@@ -389,7 +386,7 @@ export async function renderCarouselSlide1(
   }
 
   const headline = draft.coverHeadline.trim() || "Judul Berita / Gigs Nawaknow";
-  ctx.font = `700 62px "Apfel Grotezk", "Switzer", sans-serif`;
+  ctx.font = `500 62px "Apfel Grotezk", "Switzer", sans-serif`;
   const lines = wrapTextLines(ctx, headline, IG_WIDTH - 144, 4);
   const lineHeight = 76;
   const paddingY = 58;
@@ -401,7 +398,7 @@ export async function renderCarouselSlide1(
   ctx.fillRect(0, bandY, IG_WIDTH, bandHeight);
 
   ctx.fillStyle = palette.primaryText;
-  ctx.font = `700 62px "Apfel Grotezk", "Switzer", sans-serif`;
+  ctx.font = `500 62px "Apfel Grotezk", "Switzer", sans-serif`;
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
 
@@ -489,7 +486,7 @@ export async function renderCarouselSlide2(
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
 
-  ctx.font = `700 32px "Apfel Grotezk", "Switzer", sans-serif`;
+  ctx.font = `500 32px "Apfel Grotezk", "Switzer", sans-serif`;
   const subLines = wrapTextLines(ctx, draft.detailSubheading, maxContentW, 2);
   subLines.forEach((line) => {
     ctx.fillText(line, contentX, cursorY);
