@@ -629,21 +629,29 @@ export function drawReelsHookOverlay(
     "BREAKING MUSIC NEWS"
   ).toUpperCase();
 
+  // Exact pixel measurements from Visual/contoh reels.png (1080x1920)
   const boxX = 140;
-  const boxW = 804;
+  const boxW = 810;
+  const boxY = 1254;
+  const boxH = 164;
   const padX = 28;
-  const padY = 26;
 
   ctx.save();
-  ctx.font = `700 38px "Apfel Grotezk", "Switzer", sans-serif`;
-  const lines = wrapTextLines(ctx, hookText, boxW - padX * 2, 3);
-  const lineH = 48;
-  const boxH = Math.max(120, lines.length * lineH + padY * 2);
-  const boxY = 1254;
+
+  let fontSize = 40;
+  let lineH = 48;
+  let lines: string[] = [];
+  for (const size of [40, 36, 32]) {
+    fontSize = size;
+    lineH = Math.round(size * 1.2);
+    ctx.font = `700 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    lines = wrapTextLines(ctx, hookText, boxW - padX * 2, 3);
+    if (lines.length * lineH <= boxH - 36) break;
+  }
 
   ctx.fillStyle = "#0C0F0A";
   ctx.beginPath();
-  ctx.roundRect(boxX - 14, boxY + 16, boxW, boxH, [14, 0, 14, 18]);
+  ctx.roundRect(boxX - 14, boxY + 19, boxW, boxH, [14, 0, 14, 18]);
   ctx.fill();
 
   ctx.fillStyle = palette.reelsBoxBg;
@@ -651,9 +659,9 @@ export function drawReelsHookOverlay(
 
   if (reelsTemplate) {
     const srcTagX = 620;
-    const srcTagY = 1178;
+    const srcTagY = 1184;
     const srcTagW = 330;
-    const srcTagH = 76;
+    const srcTagH = 70;
     ctx.drawImage(
       reelsTemplate,
       srcTagX,
@@ -668,7 +676,7 @@ export function drawReelsHookOverlay(
   }
 
   ctx.fillStyle = palette.reelsBoxText;
-  ctx.font = `700 38px "Apfel Grotezk", "Switzer", sans-serif`;
+  ctx.font = `700 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   const textStartY = boxY + (boxH - lines.length * lineH) / 2 + 2;
