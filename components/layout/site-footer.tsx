@@ -25,10 +25,10 @@ const infoLegalLinks = [
 export function SiteFooter() {
   return (
     <footer className="mt-auto border-t-2 border-primary bg-card/60">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:py-12">
-        <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-start lg:gap-16">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:py-12">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-8">
           {/* Brand Column */}
-          <div className="max-w-md space-y-4">
+          <div className="space-y-4 lg:col-span-4 lg:pr-4">
             <Link
               href="/"
               className="inline-block transition-opacity hover:opacity-90"
@@ -51,7 +51,7 @@ export function SiteFooter() {
               , is an independent Indonesian music &amp; culture media platform
               supporting local musicians and live stages.
             </p>
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <a
                 href="https://www.instagram.com/nawaknow/"
                 target="_blank"
@@ -111,11 +111,10 @@ export function SiteFooter() {
                 <Mail className="size-4" aria-hidden />
               </a>
             </div>
-            <FooterSubscribeForm />
           </div>
 
           {/* 2 Balanced Link Columns */}
-          <div className="grid grid-cols-2 gap-8 sm:gap-16 lg:shrink-0">
+          <div className="grid grid-cols-2 gap-8 lg:col-span-4">
             <div className="space-y-3">
               <h2 className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
                 Editorial
@@ -151,6 +150,11 @@ export function SiteFooter() {
                 ))}
               </ul>
             </div>
+          </div>
+
+          {/* Newsletter Column */}
+          <div className="lg:col-span-4">
+            <FooterSubscribeForm />
           </div>
         </div>
 

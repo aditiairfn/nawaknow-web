@@ -1,10 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Loader2 } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ArrowRight, Loader2 } from "lucide-react";
 
 export function FooterSubscribeForm() {
   const [email, setEmail] = useState("");
@@ -31,48 +28,56 @@ export function FooterSubscribeForm() {
 
       if (!res.ok || !data.ok) {
         setStatus("error");
-        setMessage(data.error || "Gagal mendaftar. Coba lagi.");
+        setMessage(data.error || "Failed to subscribe. Please try again.");
         return;
       }
 
       setStatus("success");
-      setMessage("Berhasil! Email kamu sudah masuk daftar newsletter.");
+      setMessage("You're in! Thanks for subscribing.");
       setEmail("");
     } catch {
       setStatus("error");
-      setMessage("Koneksi bermasalah. Coba lagi.");
+      setMessage("Network error. Please try again.");
     }
   }
 
   return (
-    <div className="space-y-2 pt-2">
-      <p className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
+    <div className="space-y-3">
+      <h2 className="font-heading text-xs font-semibold uppercase tracking-widest text-foreground">
         Newsletter
+      </h2>
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        Weekly local releases, gigs, and independent music highlights straight to your inbox.
       </p>
-      <form onSubmit={handleSubmit} className="flex max-w-sm gap-2">
-        <Input
+      <form
+        onSubmit={handleSubmit}
+        className="flex items-center rounded-lg border border-border bg-background p-1 transition-colors focus-within:border-primary"
+      >
+        <input
           type="email"
           name="email"
-          aria-label="Email untuk newsletter"
-          placeholder="Email kamu..."
+          aria-label="Email for newsletter"
+          placeholder="Enter your email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           disabled={status === "loading"}
           required
-          className="h-9 bg-background text-sm"
+          className="h-9 min-w-0 flex-1 bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
         />
-        <Button
+        <button
           type="submit"
-          size="sm"
           disabled={status === "loading"}
-          className="h-9 shrink-0 px-4"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3.5 text-xs font-semibold uppercase tracking-wider text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           {status === "loading" ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
+            <Loader2 className="size-3.5 animate-spin" aria-hidden />
           ) : (
-            "Subscribe"
+            <>
+              Subscribe
+              <ArrowRight className="size-3.5" aria-hidden />
+            </>
           )}
-        </Button>
+        </button>
       </form>
       {message ? (
         <p
