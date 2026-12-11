@@ -392,19 +392,28 @@ export async function renderCarouselSlide1(
   }
 
   const headline = draft.coverHeadline.trim() || "Judul Berita / Gigs Nawaknow";
-  ctx.font = `500 62px "NawaApfel", "NawaSwitzer", sans-serif`;
-  const lines = wrapTextLines(ctx, headline, IG_WIDTH - 144, 4);
-  const lineHeight = 76;
-  const paddingY = 58;
-  const bandHeight = Math.max(250, lines.length * lineHeight + paddingY * 2);
-  const bottomPeek = 128;
+  const boxMaxW = IG_WIDTH - 144;
+  const bandHeight = 365;
+  const bottomPeek = 135;
   const bandY = IG_HEIGHT - bottomPeek - bandHeight;
+
+  // Auto-fit font size inside the fixed 365px band matching dwp 26 1-2.jpg
+  let fontSize = 62;
+  let lineHeight = 76;
+  let lines: string[] = [];
+  for (const size of [62, 54, 48]) {
+    fontSize = size;
+    lineHeight = Math.round(size * 1.22);
+    ctx.font = `500 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    lines = wrapTextLines(ctx, headline, boxMaxW, 4);
+    if (lines.length * lineHeight <= bandHeight - 72) break;
+  }
 
   ctx.fillStyle = palette.primaryBg;
   ctx.fillRect(0, bandY, IG_WIDTH, bandHeight);
 
   ctx.fillStyle = palette.primaryText;
-  ctx.font = `500 62px "NawaApfel", "NawaSwitzer", sans-serif`;
+  ctx.font = `500 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
 
