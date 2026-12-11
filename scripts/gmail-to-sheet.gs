@@ -613,7 +613,12 @@ function syncLocalRssToDrafts() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return;
 
+  const startedAt = Date.now();
+  const MAX_EXEC_MS = 240000;
+  const MAX_NEW_PER_RUN = 12;
+
   try {
+    const props = PropertiesService.getScriptProperties();
     const webSheet = setupSheets();
     const kurasiSheet = setupKurasiWebSheet_();
     const draftSheet = setupDraftSheet_();
@@ -637,22 +642,40 @@ function syncLocalRssToDrafts() {
     const contentNs = XmlService.getNamespace("http://purl.org/rss/1.0/modules/content/");
     const mediaNs = XmlService.getNamespace("http://search.yahoo.com/mrss/");
 
-    RSS_FEEDS.forEach((feed) => {
+    let startIdx = parseInt(props.getProperty("RSS_FEED_CURSOR") || "0", 10);
+    if (isNaN(startIdx) || startIdx < 0 || startIdx >= RSS_FEEDS.length) startIdx = 0;
+    let addedCount = 0;
+    let stoppedEarly = false;
+
+    for (let offset = 0; offset < RSS_FEEDS.length; offset++) {
+      const feedIdx = (startIdx + offset) % RSS_FEEDS.length;
+      if (Date.now() - startedAt > MAX_EXEC_MS || addedCount >= MAX_NEW_PER_RUN) {
+        props.setProperty("RSS_FEED_CURSOR", String(feedIdx));
+        stoppedEarly = true;
+        break;
+      }
+      const feed = RSS_FEEDS[feedIdx];
       try {
         const res = UrlFetchApp.fetch(feed.url, { muteHttpExceptions: true });
-        if (res.getResponseCode() !== 200) return;
+        if (res.getResponseCode() !== 200) continue;
 
         const doc = XmlService.parse(res.getContentText());
         const channel = doc.getRootElement().getChild("channel");
-        if (!channel) return;
+        if (!channel) continue;
 
         const items = channel.getChildren("item").slice(0, 5);
-        items.forEach((item) => {
+        for (let j = 0; j < items.length; j++) {
+          if (Date.now() - startedAt > MAX_EXEC_MS || addedCount >= MAX_NEW_PER_RUN) {
+            props.setProperty("RSS_FEED_CURSOR", String(feedIdx));
+            stoppedEarly = true;
+            break;
+          }
+          const item = items[j];
           const rawTitle = (item.getChildText("title") || "").trim();
           const link = (item.getChildText("link") || "").trim();
           const rawTitleKey = normalizeTitleKey_(rawTitle);
           if (!rawTitle || !link || knownIds.has(link) || (rawTitleKey && knownTitles.has(rawTitleKey))) {
-            return;
+            continue;
           }
 
           const pubRaw = item.getChildText("pubDate");
@@ -684,7 +707,7 @@ function syncLocalRssToDrafts() {
           }
 
           if (!passesEditorialFilter_(rawTitle, cleanBody, isoDate)) {
-            return;
+            continue;
           }
 
           let customExcerpt = "";
@@ -709,7 +732,7 @@ function syncLocalRssToDrafts() {
           }
 
           const rewrittenKey = normalizeTitleKey_(title);
-          if (rewrittenKey && knownTitles.has(rewrittenKey)) return;
+          if (rewrittenKey && knownTitles.has(rewrittenKey)) continue;
           if (rewrittenKey) knownTitles.add(rewrittenKey);
 
           const flat = cleanBody.replace(/\s+/g, " ").trim();
@@ -749,7 +772,7 @@ function syncLocalRssToDrafts() {
           }
 
           if (!imageUrl || /pixel|spacer|1x1|blank\.gif/i.test(imageUrl)) {
-            return;
+            continue;
           }
 
           knownIds.add(link);
@@ -768,9 +791,15 @@ function syncLocalRssToDrafts() {
             imageUrl,
             "Foto: " + feed.name,
           ]);
-        });
+          addedCount++;
+        }
+        if (stoppedEarly) break;
       } catch (e) {}
-    });
+    }
+    if (!stoppedEarly) {
+      props.setProperty("RSS_FEED_CURSOR", "0");
+    }
+    Logger.log("syncLocalRssToDrafts selesai: +" + addedCount + " draft baru" + (stoppedEarly ? " (lanjut di run berikutnya)" : "") + ".");
   } finally {
     lock.releaseLock();
   }
