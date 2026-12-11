@@ -415,6 +415,53 @@ function passesEditorialFilter_(rawTitle, rawCleanBody, isoDate) {
   return true;
 }
 
+function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName) {
+  const apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
+  if (!apiKey) return null;
+
+  try {
+    const endpoint =
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" +
+      encodeURIComponent(apiKey.trim());
+
+    const prompt = [
+      "Kamu adalah editor berita musik independen Nawaknow Media (bahasa Indonesia natural, informatif, tidak kaku).",
+      "Tulis ulang berita berikut berdasarkan fakta-fakta intinya SAJA dengan sudut pandang redaksi Nawaknow (JANGAN menerjemahkan kata per kata dan JANGAN menyalin kalimat asli).",
+      "Wajib sebutkan nama media sumber ('" + sourceName + "') secara natural di dalam salah satu paragraf (misal: 'Melansir laporan " + sourceName + "...'), tanpa menyertakan URL.",
+      "Keluarkan HANYA JSON valid dengan keys: title, excerpt (maks 160 karakter), body (3-4 paragraf dipisah newline ganda).",
+      "",
+      "Judul asli: " + rawTitle,
+      "",
+      "Materi:",
+      rawBody.slice(0, 3500),
+    ].join("\n");
+
+    const res = UrlFetchApp.fetch(endpoint, {
+      method: "post",
+      contentType: "application/json",
+      muteHttpExceptions: true,
+      payload: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
+      }),
+    });
+    if (res.getResponseCode() !== 200) return null;
+    const data = JSON.parse(res.getContentText() || "{}");
+    const part =
+      data.candidates &&
+      data.candidates[0] &&
+      data.candidates[0].content &&
+      data.candidates[0].content.parts &&
+      data.candidates[0].content.parts[0];
+    if (!part || !part.text) return null;
+    const parsed = JSON.parse(part.text);
+    if (!parsed.title || !parsed.body) return null;
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+
 function syncLocalRssToDrafts() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return;
@@ -495,23 +542,33 @@ function syncLocalRssToDrafts() {
             return;
           }
 
-          if (feed.lang === "en") {
-            try {
-              title = LanguageApp.translate(rawTitle, "en", "id");
-              cleanBody = cleanBody
-                .split(/\n{2,}/)
-                .map((p) => (p.trim() ? LanguageApp.translate(p.trim().slice(0, 4000), "en", "id") : ""))
-                .filter(Boolean)
-                .join("\n\n")
-                .slice(0, 4000);
-              const translatedKey = normalizeTitleKey_(title);
-              if (translatedKey && knownTitles.has(translatedKey)) return;
-              if (translatedKey) knownTitles.add(translatedKey);
-            } catch (err) {}
+          let customExcerpt = "";
+          const rewritten = rewriteNewsWithGemini_(rawTitle, cleanBody, feed.name);
+          if (rewritten) {
+            title = String(rewritten.title).trim();
+            cleanBody = String(rewritten.body).trim().slice(0, 4000);
+            customExcerpt = String(rewritten.excerpt || "").trim();
+          } else {
+            if (feed.lang === "en") {
+              try {
+                title = LanguageApp.translate(rawTitle, "en", "id");
+                cleanBody = cleanBody
+                  .split(/\n{2,}/)
+                  .map((p) => (p.trim() ? LanguageApp.translate(p.trim().slice(0, 4000), "en", "id") : ""))
+                  .filter(Boolean)
+                  .join("\n\n")
+                  .slice(0, 4000);
+              } catch (err) {}
+            }
+            cleanBody = ("Melansir laporan " + feed.name + ", " + cleanBody).slice(0, 4000);
           }
 
+          const rewrittenKey = normalizeTitleKey_(title);
+          if (rewrittenKey && knownTitles.has(rewrittenKey)) return;
+          if (rewrittenKey) knownTitles.add(rewrittenKey);
+
           const flat = cleanBody.replace(/\s+/g, " ").trim();
-          const excerpt = flat.length > 180 ? flat.slice(0, 177) + "..." : flat;
+          const excerpt = customExcerpt || (flat.length > 180 ? flat.slice(0, 177) + "..." : flat);
           const autoCategory = detectCategory_(title, flat, feed.category);
 
           let imageUrl = "";
@@ -564,6 +621,7 @@ function syncLocalRssToDrafts() {
             link,
             cleanBody,
             imageUrl,
+            "Foto: " + feed.name,
           ]);
         });
       } catch (e) {}
@@ -594,7 +652,7 @@ function publishApprovedDrafts() {
     }
 
     const rowsToDeleteFromKurasi = [];
-    const rows = draftSheet.getRange(2, 1, lastRow - 1, 10).getValues();
+    const rows = draftSheet.getRange(2, 1, lastRow - 1, 11).getValues();
     rows.forEach((row, idx) => {
       const status = String(row[0] || "").trim().toUpperCase();
       const msgId = String(row[7] || ("kurasi-" + Date.now() + "-" + idx)).trim();
@@ -620,6 +678,7 @@ function publishApprovedDrafts() {
         msgId,
         row[8],
         row[9],
+        row[10] || "",
       ];
 
       if (!existingRowNum) {
@@ -627,7 +686,7 @@ function publishApprovedDrafts() {
         existingRowById.set(msgId, kurasiSheet.getLastRow());
       } else if (status === "PUBLISH") {
         // Jika di-set PUBLISH ulang setelah edit di DraftKurasi, update baris di KurasiWeb
-        kurasiSheet.getRange(existingRowNum, 1, 1, 9).setValues([targetValues]);
+        kurasiSheet.getRange(existingRowNum, 1, 1, 10).setValues([targetValues]);
       }
 
       if (status !== "PUBLISHED") {
