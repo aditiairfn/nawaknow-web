@@ -33,6 +33,7 @@ function onOpen() {
     .addSeparator()
     .addItem("Sinkronkan Email PR Sekarang", "syncPressReleasesFromGmail")
     .addItem("Bersihkan Berita Pendek (< 900 Karakter)", "cleanShortDrafts")
+    .addItem("Bersihkan Berita Duplikat (Topik Sama)", "cleanDuplicateDrafts")
     .addItem("Siapkan Tab Iklan (Ads)", "setupAdsSheet_")
     .addToUi();
 }
@@ -329,6 +330,46 @@ function normalizeTitleKey_(title) {
     .replace(/^\s*(siaran pers|press release|press kit|rilis baru)\s*[-–:]+\s*/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+function extractStoryTokens_(title) {
+  const stopWords = new Set([
+    "the", "and", "for", "with", "from", "that", "this", "into", "over", "after", "about",
+    "new", "announces", "announce", "announced", "shares", "share", "shared", "releases",
+    "release", "released", "reveals", "reveal", "drops", "drop", "watch", "listen", "hear",
+    "dan", "yang", "untuk", "dengan", "dari", "pada", "ini", "itu", "akan", "baru", "resmi",
+    "siap", "siapkan", "rilis", "merilis", "umumkan", "mengumumkan", "bagikan", "membagikan",
+    "gelar", "menggelar", "hadirkan", "menghadirkan", "gandeng", "gaet", "lewat", "dalam",
+    "single", "singel", "album", "lagu", "track", "konser", "festival", "tour", "tur", "video",
+    "musik", "music", "klip", "live", "show", "first", "pertama", "resminya", "resmikan"
+  ]);
+  const words = String(title || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !stopWords.has(w));
+  return Array.from(new Set(words));
+}
+
+function isDuplicateStory_(title, knownTokenSets, knownTitleKeys) {
+  const key = normalizeTitleKey_(title);
+  if (key && knownTitleKeys && knownTitleKeys.has(key)) return true;
+  const tokens = extractStoryTokens_(title);
+  if (tokens.length < 2) return false;
+  for (let i = 0; i < knownTokenSets.length; i++) {
+    const other = knownTokenSets[i];
+    if (!other || other.length < 2) continue;
+    let shared = 0;
+    for (let k = 0; k < tokens.length; k++) {
+      if (other.indexOf(tokens[k]) !== -1) shared++;
+    }
+    const minLen = Math.min(tokens.length, other.length);
+    if (shared >= 3 || (shared >= 2 && minLen <= 2)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function syncPressReleasesFromGmail() {
@@ -633,11 +674,13 @@ function syncLocalRssToDrafts() {
       ...(draftLast > 1 ? draftSheet.getRange(2, 8, draftLast - 1, 1).getValues().flat() : []),
     ].filter(Boolean));
 
-    const knownTitles = new Set([
+    const existingRawTitles = [
       ...(webLast > 1 ? webSheet.getRange(2, 2, webLast - 1, 1).getValues().flat() : []),
       ...(kurasiLast > 1 ? kurasiSheet.getRange(2, 2, kurasiLast - 1, 1).getValues().flat() : []),
       ...(draftLast > 1 ? draftSheet.getRange(2, 3, draftLast - 1, 1).getValues().flat() : []),
-    ].map(normalizeTitleKey_).filter(Boolean));
+    ].filter(Boolean);
+    const knownTitles = new Set(existingRawTitles.map(normalizeTitleKey_).filter(Boolean));
+    const knownTokenSets = existingRawTitles.map(extractStoryTokens_).filter((t) => t.length >= 2);
 
     const contentNs = XmlService.getNamespace("http://purl.org/rss/1.0/modules/content/");
     const mediaNs = XmlService.getNamespace("http://search.yahoo.com/mrss/");
@@ -674,7 +717,7 @@ function syncLocalRssToDrafts() {
           const rawTitle = (item.getChildText("title") || "").trim();
           const link = (item.getChildText("link") || "").trim();
           const rawTitleKey = normalizeTitleKey_(rawTitle);
-          if (!rawTitle || !link || knownIds.has(link) || (rawTitleKey && knownTitles.has(rawTitleKey))) {
+          if (!rawTitle || !link || knownIds.has(link) || isDuplicateStory_(rawTitle, knownTokenSets, knownTitles)) {
             continue;
           }
 
@@ -732,8 +775,12 @@ function syncLocalRssToDrafts() {
           }
 
           const rewrittenKey = normalizeTitleKey_(title);
-          if (rewrittenKey && knownTitles.has(rewrittenKey)) continue;
+          if (isDuplicateStory_(title, knownTokenSets, knownTitles)) continue;
           if (rewrittenKey) knownTitles.add(rewrittenKey);
+          const newTokens = extractStoryTokens_(title);
+          if (newTokens.length >= 2) knownTokenSets.push(newTokens);
+          const rawTokens = extractStoryTokens_(rawTitle);
+          if (rawTokens.length >= 2) knownTokenSets.push(rawTokens);
 
           const flat = cleanBody.replace(/\s+/g, " ").trim();
           const excerpt = customExcerpt || (flat.length > 180 ? flat.slice(0, 177) + "..." : flat);
@@ -992,6 +1039,33 @@ function cleanShortDrafts() {
       }
     });
   }
+  publishApprovedDrafts();
+}
+
+function cleanDuplicateDrafts() {
+  const draftSheet = setupDraftSheet_();
+  const lastRow = draftSheet.getLastRow();
+  if (lastRow < 2) return;
+
+  const rows = draftSheet.getRange(2, 1, lastRow - 1, 4).getValues();
+  const seenKeys = new Set();
+  const seenTokenSets = [];
+
+  rows.forEach((row, idx) => {
+    const status = String(row[0] || "").trim().toUpperCase();
+    if (status === "SKIP") return;
+    const title = String(row[2] || "").trim();
+    if (!title) return;
+
+    if (isDuplicateStory_(title, seenTokenSets, seenKeys)) {
+      draftSheet.getRange(idx + 2, 1).setValue("SKIP");
+    } else {
+      const key = normalizeTitleKey_(title);
+      if (key) seenKeys.add(key);
+      const tokens = extractStoryTokens_(title);
+      if (tokens.length >= 2) seenTokenSets.push(tokens);
+    }
+  });
   publishApprovedDrafts();
 }
 
