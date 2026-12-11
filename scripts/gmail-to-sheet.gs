@@ -1,51 +1,45 @@
-/**
- * Google Apps Script — Nawaknow Media (nawaknow.id@gmail.com)
- *
- * Cara pakai:
- * 1. Buka Google Sheet baru untuk Nawaknow Media.
- * 2. Klik menu Extensions > Apps Script.
- * 3. Paste seluruh kode ini, simpan, lalu jalankan `setupSheets()` sekali.
- * 4. Pasang Trigger (ikon jam) untuk menjalankan `syncPressReleasesFromGmail()` setiap 1 jam.
- * 5. Publish tab `WebFeed` ke Web sebagai CSV (File > Share > Publish to web > CSV),
- *    lalu masukkan URL CSV tersebut ke `.env.local` sebagai `NAWAKNOW_SHEET_CSV_URL=...`.
- */
-
 const SHEET_NAME = "WebFeed";
+const KURASI_WEB_SHEET_NAME = "KurasiWeb";
+const DRAFT_SHEET_NAME = "DraftKurasi";
+const COVER_FOLDER_NAME = "Nawaknow Public Press Covers";
 const GMAIL_QUERY =
-  '(subject:"Nowuknow_" OR subject:"Press Release" OR subject:"Rilis" OR subject:"Media Partner") newer_than:30d';
+  'in:anywhere -in:trash (subject:"Nowuknow_" OR subject:"Press Release" OR subject:"Siaran Pers" OR subject:"Rilis" OR subject:"Media Partner") newer_than:30d';
 
-function setupSheets() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = ss.getSheetByName(SHEET_NAME);
-  if (!sheet) {
-    sheet = ss.insertSheet(SHEET_NAME);
-  }
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow([
-      "Date",
-      "Title",
-      "Excerpt",
-      "URL",
-      "Category",
-      "Source",
-      "MessageId",
-    ]);
+const LOCAL_RSS_FEEDS = [
+  { name: "Pophariini", url: "https://pophariini.com/feed/", category: "NawaKNOW News" },
+  { name: "Whiteboard Journal", url: "https://www.whiteboardjournal.com/feed/", category: "NawaKNOW News" },
+];
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu("Nawaknow Editorial")
+    .addItem("Tarik Berita Lokal ke Draft", "syncLocalRssToDrafts")
+    .addItem("Terbitkan Draft (Status = PUBLISH)", "publishApprovedDrafts")
+    .addSeparator()
+    .addItem("Sinkronkan Email PR Sekarang", "syncPressReleasesFromGmail")
+    .addToUi();
+}
+
+function onEdit(e) {
+  if (!e || !e.range) return;
+  const sheet = e.range.getSheet();
+  if (sheet.getName() !== DRAFT_SHEET_NAME) return;
+  if (e.range.getColumn() !== 1 || e.range.getRow() < 2) return;
+
+  const val = String(e.value || "").trim().toUpperCase();
+  if (val === "PUBLISH" || val === "PUBLISHED" || e.range.getNumRows() > 1) {
+    publishApprovedDrafts();
   }
 }
 
-function extractFirstUrl(text) {
-  const match = (text || "").match(/https?:\/\/[^\s)>\]]+/i);
-  return match ? match[0] : "https://www.instagram.com/nawaknow/";
-}
-
-function detectCategory(subject, body) {
-  const titleText = (subject || "").toLowerCase();
-  const leadText = (body || "").slice(0, 350).toLowerCase();
+function detectCategory_(title, body, fallback) {
+  const titleText = String(title || "").toLowerCase();
+  const leadText = String(body || "").slice(0, 350).toLowerCase();
 
   const releasePattern =
-    /\b(single|album|ep|mini\s+album|lagu\s+baru|rilis\s+lagu|music\s+video|video\s+musik|mv|debut|track|remix)\b/i;
+    /\b(rilis|merilis|single|singel|album|ep|mini\s+album|lagu\s+baru|debut|meluncurkan|video\s+klip|musik\s+video|music\s+video|mv|track|remix)\b/i;
   const stagePattern =
-    /\b(konser|gigs?|festival|fest|tur\b|tour\b|showcase|lineup|line-up|tiket|ticket|panggung|jadwal\s+manggung|live\s+in)\b/i;
+    /\b(konser|panggung|gelaran|pertunjukan|festival|fest|gigs?|tour|tur|showcase|tiket|ticket|lineup|line-up|penutupan|jadwal\s+manggung|live\s+in)\b/i;
 
   if (stagePattern.test(titleText)) {
     return "Pendar Panggung Lokal";
@@ -56,44 +50,527 @@ function detectCategory(subject, body) {
   if (stagePattern.test(leadText) && !releasePattern.test(leadText)) {
     return "Pendar Panggung Lokal";
   }
-  return "NawRELEASE!";
+  if (releasePattern.test(leadText)) {
+    return "NawRELEASE!";
+  }
+  return fallback || "NawaKNOW News";
+}
+
+function setupSheets() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow([
+      "Date",
+      "Title",
+      "Excerpt",
+      "URL",
+      "Category",
+      "Source",
+      "MessageId",
+      "FullBody",
+      "ImageUrl",
+    ]);
+  } else {
+    if (!sheet.getRange(1, 8).getValue()) sheet.getRange(1, 8).setValue("FullBody");
+    if (!sheet.getRange(1, 9).getValue()) sheet.getRange(1, 9).setValue("ImageUrl");
+  }
+  return sheet;
+}
+
+function setupKurasiWebSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(KURASI_WEB_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(KURASI_WEB_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow([
+      "Date",
+      "Title",
+      "Excerpt",
+      "URL",
+      "Category",
+      "Source",
+      "MessageId",
+      "FullBody",
+      "ImageUrl",
+    ]);
+  }
+  return sheet;
+}
+
+function setupDraftSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(DRAFT_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(DRAFT_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow([
+      "Status",
+      "Date",
+      "Title",
+      "Excerpt",
+      "URL",
+      "Category",
+      "Source",
+      "MessageId",
+      "FullBody",
+      "ImageUrl",
+    ]);
+    const statusRule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(["DRAFT", "PUBLISH", "PUBLISHED", "SKIP"], true)
+      .build();
+    sheet.getRange("A2:A500").setDataValidation(statusRule);
+
+    const catRule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(
+        [
+          "NawRELEASE!",
+          "Pendar Panggung Lokal",
+          "NAWAVE",
+          "NawLOOPS",
+          "NawaKNOW News",
+          "Festival & Live",
+        ],
+        true
+      )
+      .build();
+    sheet.getRange("F2:F500").setDataValidation(catRule);
+  }
+  return sheet;
+}
+
+function getOrCreateCoverFolder() {
+  const folders = DriveApp.getFoldersByName(COVER_FOLDER_NAME);
+  if (folders.hasNext()) return folders.next();
+  const folder = DriveApp.createFolder(COVER_FOLDER_NAME);
+  folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return folder;
+}
+
+function extractDriveFolderId(text) {
+  const match = (text || "").match(
+    /drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([a-zA-Z0-9_-]+)/i
+  );
+  return match ? match[1] : null;
+}
+
+function extractDriveFileId(text) {
+  const match = (text || "").match(
+    /drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]+)/i
+  );
+  return match ? match[1] : null;
+}
+
+function findMediaKitAssets(folderId, depth) {
+  const result = { imageFile: null, docText: "" };
+  if (!folderId || depth > 2) return result;
+
+  try {
+    const folder = DriveApp.getFolderById(folderId);
+    const files = folder.getFiles();
+    const candidates = [];
+
+    while (files.hasNext()) {
+      const f = files.next();
+      const mime = (f.getMimeType() || "").toLowerCase();
+      const isImage =
+        mime.indexOf("image/") === 0 ||
+        /\.(jpe?g|png|webp)$/i.test(f.getName());
+
+      if (isImage && f.getSize() > 3000) {
+        candidates.push(f);
+      } else if (!result.docText && mime === "application/vnd.google-apps.document") {
+        try {
+          result.docText = DocumentApp.openById(f.getId()).getBody().getText() || "";
+        } catch (e) {}
+      }
+    }
+
+    if (candidates.length > 0) {
+      const preferred = candidates.find((f) =>
+        /cover|artwork|art|foto|photo|press|poster/i.test(f.getName())
+      );
+      result.imageFile = preferred || candidates[0];
+    }
+
+    if (!result.imageFile || !result.docText) {
+      const subs = folder.getFolders();
+      while (subs.hasNext()) {
+        const subRes = findMediaKitAssets(subs.next().getId(), depth + 1);
+        if (!result.imageFile && subRes.imageFile) result.imageFile = subRes.imageFile;
+        if (!result.docText && subRes.docText) result.docText = subRes.docText;
+        if (result.imageFile && result.docText) break;
+      }
+    }
+  } catch (e) {}
+
+  return result;
+}
+
+function publishCoverBlob(blob, name) {
+  const folder = getOrCreateCoverFolder();
+  const copy = folder.createFile(blob.setName(name));
+  copy.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return "https://drive.google.com/thumbnail?id=" + copy.getId() + "&sz=w1200";
+}
+
+function resolveCoverImage(msg, msgId, driveAssets) {
+  try {
+    if (driveAssets && driveAssets.imageFile) {
+      return publishCoverBlob(
+        driveAssets.imageFile.getBlob(),
+        msgId + "-" + driveAssets.imageFile.getName()
+      );
+    }
+
+    const atts = msg.getAttachments({
+      includeInlineImages: true,
+      includeAttachments: true,
+    });
+    const img = atts.find(
+      (a) =>
+        ((a.getContentType() || "").indexOf("image/") === 0 ||
+          /\.(jpe?g|png|webp)$/i.test(a.getName() || "")) &&
+        a.getSize() > 3000
+    );
+    if (img) {
+      const ext = (img.getContentType().split("/")[1] || "jpg").split(";")[0];
+      return publishCoverBlob(img.copyBlob(), msgId + "." + ext);
+    }
+
+    const rawAll = (msg.getPlainBody() || "") + "\n" + (msg.getBody() || "");
+    const fileId = extractDriveFileId(rawAll);
+    if (fileId) {
+      const f = DriveApp.getFileById(fileId);
+      if ((f.getMimeType() || "").indexOf("image/") === 0) {
+        return publishCoverBlob(f.getBlob(), msgId + "-" + f.getName());
+      }
+    }
+
+    const html = msg.getBody() || "";
+    const imgTags = html.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/gi) || [];
+    for (let i = 0; i < imgTags.length; i++) {
+      const m = imgTags[i].match(/src=["'](https?:\/\/[^"']+)["']/i);
+      if (m && !/track|pixel|open\.gif|spacer|logo|icon/i.test(m[1])) {
+        return m[1];
+      }
+    }
+  } catch (e) {}
+  return "";
+}
+
+function extractPublicMediaUrl(text) {
+  const matches = (text || "").match(/https?:\/\/[^\s)>\]]+/gi) || [];
+  return (
+    matches.find((u) =>
+      /open\.spotify\.com|youtu\.be|youtube\.com|music\.apple\.com/i.test(u)
+    ) || ""
+  );
+}
+
+function stripHtmlToParagraphs(html) {
+  return (html || "")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<\/(p|div|br|li|h[1-6])>/gi, "\n\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#039;|&apos;/gi, "'")
+    .replace(/&#8217;|&#8216;/gi, "'")
+    .replace(/&#8220;|&#8221;/gi, '"')
+    .replace(/The post .*? appeared first on .*?\./gi, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function buildCleanBody(msg, driveDocText) {
+  let raw = (driveDocText || "").trim();
+  if (!raw) {
+    raw = (msg.getPlainBody() || "").trim();
+    if (!raw || raw.indexOf("can't display HTML emails") !== -1) {
+      raw = stripHtmlToParagraphs(msg.getBody() || "");
+    }
+  }
+  return raw
+    .replace(/\[image:[^\]]*\]/gi, "")
+    .replace(/https?:\/\/drive\.google\.com[^\s)>\]]*/gi, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, 4000);
+}
+
+function normalizeTitleKey_(title) {
+  return String(title || "")
+    .toLowerCase()
+    .replace(/^\s*(\[[^\]]+\]|\([^)]+\))\s*/g, "")
+    .replace(/^\s*(siaran pers|press release|press kit|rilis baru)\s*[-–:]+\s*/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 function syncPressReleasesFromGmail() {
-  setupSheets();
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(SHEET_NAME);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return;
 
-  const existingIds = new Set(
-    sheet
-      .getRange(2, 7, Math.max(sheet.getLastRow() - 1, 1), 1)
-      .getValues()
-      .flat()
-      .filter(Boolean)
-  );
+  try {
+    const sheet = setupSheets();
+    const lastRow = sheet.getLastRow();
 
-  const threads = GmailApp.search(GMAIL_QUERY, 0, 20);
-  threads.forEach((thread) => {
-    const msg = thread.getMessages()[0];
-    const msgId = msg.getId();
-    if (existingIds.has(msgId)) return;
+    const existingIds = new Set(
+      lastRow > 1
+        ? sheet.getRange(2, 7, lastRow - 1, 1).getValues().flat().filter(Boolean)
+        : []
+    );
 
-    const subject = msg.getSubject() || "Press Release";
-    const date = msg.getDate().toISOString();
-    const sender = msg.getFrom().replace(/<.*?>/g, "").trim() || "Email PR";
-    const body = (msg.getPlainBody() || "").replace(/\s+/g, " ").trim();
-    const excerpt = body.length > 160 ? body.slice(0, 157) + "..." : body;
-    const link = extractFirstUrl(body);
-    const category = detectCategory(subject, body);
+    const existingTitles = new Set(
+      lastRow > 1
+        ? sheet
+            .getRange(2, 2, lastRow - 1, 1)
+            .getValues()
+            .flat()
+            .map(normalizeTitleKey_)
+            .filter(Boolean)
+        : []
+    );
 
-    sheet.appendRow([
-      date,
-      subject,
-      excerpt,
-      link,
-      category,
-      "Email PR (" + sender + ")",
-      msgId,
-    ]);
+    GmailApp.search(GMAIL_QUERY, 0, 20).forEach((thread) => {
+      const msg = thread.getMessages()[0];
+      const msgId = msg.getId();
+      const subject = msg.getSubject() || "Press Release";
+      const titleKey = normalizeTitleKey_(subject);
+
+      if (existingIds.has(msgId)) return;
+      if (titleKey && existingTitles.has(titleKey)) return;
+
+      existingIds.add(msgId);
+      if (titleKey) existingTitles.add(titleKey);
+
+      const rawAll = (msg.getPlainBody() || "") + "\n" + (msg.getBody() || "");
+      const driveAssets = findMediaKitAssets(extractDriveFolderId(rawAll), 0);
+      const fullBody = buildCleanBody(msg, driveAssets.docText);
+      const flatBody = fullBody.replace(/\s+/g, " ").trim();
+
+      sheet.appendRow([
+        msg.getDate().toISOString(),
+        subject,
+        flatBody.length > 180 ? flatBody.slice(0, 177) + "..." : flatBody,
+        extractPublicMediaUrl(rawAll),
+        detectCategory_(subject, flatBody, "NawRELEASE!"),
+        "Email PR (" + (msg.getFrom().replace(/<.*?>/g, "").trim() || "Email PR") + ")",
+        msgId,
+        fullBody,
+        resolveCoverImage(msg, msgId, driveAssets),
+      ]);
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function syncLocalRssToDrafts() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return;
+
+  try {
+    const webSheet = setupSheets();
+    const kurasiSheet = setupKurasiWebSheet_();
+    const draftSheet = setupDraftSheet_();
+
+    const webLast = webSheet.getLastRow();
+    const kurasiLast = kurasiSheet.getLastRow();
+    const draftLast = draftSheet.getLastRow();
+
+    const knownIds = new Set([
+      ...(webLast > 1 ? webSheet.getRange(2, 7, webLast - 1, 1).getValues().flat() : []),
+      ...(kurasiLast > 1 ? kurasiSheet.getRange(2, 7, kurasiLast - 1, 1).getValues().flat() : []),
+      ...(draftLast > 1 ? draftSheet.getRange(2, 8, draftLast - 1, 1).getValues().flat() : []),
+    ].filter(Boolean));
+
+    const knownTitles = new Set([
+      ...(webLast > 1 ? webSheet.getRange(2, 2, webLast - 1, 1).getValues().flat() : []),
+      ...(kurasiLast > 1 ? kurasiSheet.getRange(2, 2, kurasiLast - 1, 1).getValues().flat() : []),
+      ...(draftLast > 1 ? draftSheet.getRange(2, 3, draftLast - 1, 1).getValues().flat() : []),
+    ].map(normalizeTitleKey_).filter(Boolean));
+
+    const contentNs = XmlService.getNamespace("http://purl.org/rss/1.0/modules/content/");
+    const mediaNs = XmlService.getNamespace("http://search.yahoo.com/mrss/");
+
+    LOCAL_RSS_FEEDS.forEach((feed) => {
+      try {
+        const res = UrlFetchApp.fetch(feed.url, { muteHttpExceptions: true });
+        if (res.getResponseCode() !== 200) return;
+
+        const doc = XmlService.parse(res.getContentText());
+        const channel = doc.getRootElement().getChild("channel");
+        if (!channel) return;
+
+        const items = channel.getChildren("item").slice(0, 8);
+        items.forEach((item) => {
+          const title = (item.getChildText("title") || "").trim();
+          const link = (item.getChildText("link") || "").trim();
+          const titleKey = normalizeTitleKey_(title);
+          if (!title || !link || knownIds.has(link) || (titleKey && knownTitles.has(titleKey))) {
+            return;
+          }
+
+          knownIds.add(link);
+          if (titleKey) knownTitles.add(titleKey);
+
+          const pubRaw = item.getChildText("pubDate");
+          const isoDate = pubRaw ? new Date(pubRaw).toISOString() : new Date().toISOString();
+          const rawHtml =
+            item.getChildText("encoded", contentNs) ||
+            item.getChildText("description") ||
+            "";
+          const cleanBody = stripHtmlToParagraphs(rawHtml).slice(0, 4000);
+          const flat = cleanBody.replace(/\s+/g, " ").trim();
+          const excerpt = flat.length > 180 ? flat.slice(0, 177) + "..." : flat;
+          const autoCategory = detectCategory_(title, flat, feed.category);
+
+          let imageUrl = "";
+          const mediaEl = item.getChild("content", mediaNs) || item.getChild("thumbnail", mediaNs);
+          if (mediaEl && mediaEl.getAttribute("url")) {
+            imageUrl = mediaEl.getAttribute("url").getValue();
+          } else {
+            const imgMatch = rawHtml.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/i);
+            if (imgMatch) imageUrl = imgMatch[1];
+          }
+
+          draftSheet.appendRow([
+            "DRAFT",
+            isoDate,
+            title,
+            excerpt,
+            link,
+            autoCategory,
+            "Kurasi Nawaknow (via " + feed.name + ")",
+            link,
+            cleanBody,
+            imageUrl,
+          ]);
+        });
+      } catch (e) {}
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function publishApprovedDrafts() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return;
+
+  try {
+    const kurasiSheet = setupKurasiWebSheet_();
+    const draftSheet = setupDraftSheet_();
+    const lastRow = draftSheet.getLastRow();
+    if (lastRow < 2) return;
+
+    const kurasiLast = kurasiSheet.getLastRow();
+    const existingRowById = new Map();
+    if (kurasiLast > 1) {
+      const kurasiIds = kurasiSheet.getRange(2, 7, kurasiLast - 1, 1).getValues().flat();
+      kurasiIds.forEach((id, i) => {
+        const key = String(id || "").trim();
+        if (key) existingRowById.set(key, i + 2);
+      });
+    }
+
+    const rows = draftSheet.getRange(2, 1, lastRow - 1, 10).getValues();
+    rows.forEach((row, idx) => {
+      const status = String(row[0] || "").trim().toUpperCase();
+      if (status !== "PUBLISH" && status !== "PUBLISHED") return;
+
+      const msgId = String(row[7] || ("kurasi-" + Date.now() + "-" + idx)).trim();
+      const targetValues = [
+        row[1] || new Date().toISOString(),
+        row[2],
+        row[3],
+        row[4],
+        row[5] || "NawaKNOW News",
+        row[6] || "Redaksi Nawaknow",
+        msgId,
+        row[8],
+        row[9],
+      ];
+
+      const existingRowNum = existingRowById.get(msgId);
+      if (!existingRowNum) {
+        kurasiSheet.appendRow(targetValues);
+        existingRowById.set(msgId, kurasiSheet.getLastRow());
+      } else if (status === "PUBLISH") {
+        // Jika di-set PUBLISH ulang setelah edit di DraftKurasi, update baris di KurasiWeb
+        kurasiSheet.getRange(existingRowNum, 1, 1, 9).setValues([targetValues]);
+      }
+
+      if (status !== "PUBLISHED") {
+        draftSheet.getRange(idx + 2, 1).setValue("PUBLISHED");
+      }
+      if (!row[7]) {
+        draftSheet.getRange(idx + 2, 8).setValue(msgId);
+      }
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function backfillExistingRows() {
+  const sheet = setupSheets();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return;
+
+  const rows = sheet.getRange(2, 1, lastRow - 1, 9).getValues();
+  rows.forEach((row, idx) => {
+    const msgId = row[6];
+    if (!msgId || String(msgId).indexOf("seed-") === 0) return;
+    if (row[7] && row[8]) return;
+
+    try {
+      const msg = GmailApp.getMessageById(String(msgId));
+      if (!msg) return;
+      const rawAll = (msg.getPlainBody() || "") + "\n" + (msg.getBody() || "");
+      const driveAssets = findMediaKitAssets(extractDriveFolderId(rawAll), 0);
+      const fullBody = row[7] || buildCleanBody(msg, driveAssets.docText);
+      const imageUrl = row[8] || resolveCoverImage(msg, String(msgId), driveAssets);
+      const publicUrl = extractPublicMediaUrl(rawAll);
+
+      sheet.getRange(idx + 2, 4).setValue(publicUrl);
+      sheet.getRange(idx + 2, 8).setValue(fullBody);
+      sheet.getRange(idx + 2, 9).setValue(imageUrl);
+    } catch (e) {}
   });
+}
+
+function removeDuplicateRows() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return;
+
+  const data = sheet.getRange(2, 1, lastRow - 1, 9).getValues();
+  const seenMsgIds = new Set();
+  const seenTitles = new Set();
+  const rowsToDelete = [];
+
+  for (let i = data.length - 1; i >= 0; i--) {
+    const msgId = String(data[i][6] || "").trim();
+    const titleKey = normalizeTitleKey_(data[i][1]);
+    if (!titleKey) continue;
+
+    if ((msgId && seenMsgIds.has(msgId)) || seenTitles.has(titleKey)) {
+      rowsToDelete.push(i + 2);
+    } else {
+      if (msgId) seenMsgIds.add(msgId);
+      seenTitles.add(titleKey);
+    }
+  }
+
+  rowsToDelete.sort((a, b) => b - a).forEach((rowNum) => sheet.deleteRow(rowNum));
 }
