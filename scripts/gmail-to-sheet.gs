@@ -8,11 +8,21 @@ const GMAIL_QUERY =
   'in:anywhere -in:trash (subject:"Nowuknow_" OR subject:"Press Release" OR subject:"Siaran Pers" OR subject:"Rilis" OR subject:"Media Partner") newer_than:30d';
 
 const RSS_FEEDS = [
+  // Media Musik & Kultur Indonesia
   { name: "Pophariini", url: "https://pophariini.com/feed/", category: "NawaKNOW News", lang: "id" },
   { name: "Whiteboard Journal", url: "https://www.whiteboardjournal.com/feed/", category: "NawaKNOW News", lang: "id" },
+  { name: "ParaPOP", url: "https://parapop.net/feed/", category: "NawaKNOW News", lang: "id" },
+  { name: "Cultura Music", url: "https://cultura.id/music/feed/", category: "NawaKNOW News", lang: "id" },
+  { name: "SoundCorners", url: "https://soundcorners.com/feed/", category: "NawaKNOW News", lang: "id" },
+  // Media Musik Internasional (Auto-translate ke ID)
   { name: "NME Music", url: "https://www.nme.com/news/music/feed", category: "NawaKNOW News", lang: "en" },
   { name: "Pitchfork", url: "https://pitchfork.com/feed/feed-news/rss", category: "NawaKNOW News", lang: "en" },
   { name: "Consequence", url: "https://consequence.net/feed/", category: "NawaKNOW News", lang: "en" },
+  { name: "Stereogum", url: "https://www.stereogum.com/feed/", category: "NawaKNOW News", lang: "en" },
+  { name: "BrooklynVegan", url: "https://www.brooklynvegan.com/feed/", category: "NawaKNOW News", lang: "en" },
+  { name: "Rolling Stone Music", url: "https://www.rollingstone.com/music/music-news/feed/", category: "NawaKNOW News", lang: "en" },
+  { name: "Billboard", url: "https://www.billboard.com/feed/", category: "NawaKNOW News", lang: "en" },
+  { name: "Spin", url: "https://www.spin.com/feed/", category: "NawaKNOW News", lang: "en" },
 ];
 
 function onOpen() {
@@ -373,6 +383,31 @@ function syncPressReleasesFromGmail() {
   }
 }
 
+function passesEditorialFilter_(rawTitle, rawCleanBody, isoDate) {
+  const titleLower = String(rawTitle || "").toLowerCase();
+  const bodyText = String(rawCleanBody || "").trim();
+  const leadLower = bodyText.slice(0, 600).toLowerCase();
+
+  if (bodyText.length < 450) return false;
+
+  const publishedMs = new Date(isoDate).getTime();
+  if (!isNaN(publishedMs) && Date.now() - publishedMs > 14 * 24 * 60 * 60 * 1000) {
+    return false;
+  }
+
+  const excludePattern =
+    /\b(sponsored|advertorial|partner\s+content|promo|giveaway|quiz|deals?|discount|gift\s+guide|merch|podcast\s*:|watch\s*:|movie|film\s+review|box\s+office|tv\s+show|anime|video\s+game|gaming)\b/i;
+  if (excludePattern.test(titleLower)) return false;
+
+  const musicPattern =
+    /\b(musik|music|band|musisi|musician|penyanyi|singer|rapper|dj|produser|producer|lagu|song|track|single|singel|album|ep|lp|rilis|release|merilis|konser|concert|festival|fest|gig|gigs|tur|tour|panggung|stage|lineup|tiket|ticket|soundtrack|vinyl|rekaman|label|indie|rock|pop|jazz|hip-hop|r&b|elektronik|electronic|punk|metal|folk|shoegaze|mv|music\s+video|grammy|spotify|billboard)\b/i;
+  if (!musicPattern.test(titleLower) && !musicPattern.test(leadLower)) {
+    return false;
+  }
+
+  return true;
+}
+
 function syncLocalRssToDrafts() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return;
@@ -410,7 +445,7 @@ function syncLocalRssToDrafts() {
         const channel = doc.getRootElement().getChild("channel");
         if (!channel) return;
 
-        const items = channel.getChildren("item").slice(0, 6);
+        const items = channel.getChildren("item").slice(0, 5);
         items.forEach((item) => {
           const rawTitle = (item.getChildText("title") || "").trim();
           const link = (item.getChildText("link") || "").trim();
@@ -418,9 +453,6 @@ function syncLocalRssToDrafts() {
           if (!rawTitle || !link || knownIds.has(link) || (rawTitleKey && knownTitles.has(rawTitleKey))) {
             return;
           }
-
-          knownIds.add(link);
-          if (rawTitleKey) knownTitles.add(rawTitleKey);
 
           const pubRaw = item.getChildText("pubDate");
           const isoDate = pubRaw ? new Date(pubRaw).toISOString() : new Date().toISOString();
@@ -430,6 +462,10 @@ function syncLocalRssToDrafts() {
             "";
           let cleanBody = stripHtmlToParagraphs(rawHtml).slice(0, 4000);
           let title = rawTitle;
+
+          if (!passesEditorialFilter_(rawTitle, cleanBody, isoDate)) {
+            return;
+          }
 
           if (feed.lang === "en") {
             try {
@@ -477,6 +513,13 @@ function syncLocalRssToDrafts() {
               }
             } catch (err) {}
           }
+
+          if (!imageUrl || /pixel|spacer|1x1|blank\.gif/i.test(imageUrl)) {
+            return;
+          }
+
+          knownIds.add(link);
+          if (rawTitleKey) knownTitles.add(rawTitleKey);
 
           draftSheet.appendRow([
             "DRAFT",
