@@ -289,7 +289,9 @@ function isBoilerplateLine(line: string): boolean {
   if (/^(siaran\s+pers|press\s+release|untuk\s+segera\s+rilis|for\s+immediate\s+release|download\s+materi|press\s+here\s+for\s+the\s+kit)/i.test(lower)) return true;
   if (/^(instagram|tiktok|youtube|spotify|apple\s+music|facebook|twitter)\s*:/i.test(lower)) return true;
   if (/can't display html emails|view the newsletter by clicking/i.test(lower)) return true;
-  if (/(08\d{8,}|\+62\s?\d{8,})/.test(lower)) return true;
+  if (/(\+?62[\s.-]?\d{2,4}[\s.-]?\d{3,4}[\s.-]?\d{2,5}|08\d{1,3}[\s.-]?\d{3,4}[\s.-]?\d{2,5})/.test(lower)) return true;
+  if (/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(lower)) return true;
+  if (/\b(apabila\s+membutuhkan\s+informasi|informasi\s+lebih\s+lanjut|kesempatan\s+wawancara|media\s+activity|silah?kan\s+hubungi|hubungi\s+email|whatsapp\s*\(?\s*no\s+call|for\s+more\s+information|media\s+inquiries|media\s+relation|digital\s+marketing|playlist\s+curators?)\b/i.test(lower)) return true;
   if (/\b(unduh|download|press\s*kit|folder\s+google\s+drive|ijin\s+menyampaikan|izin\s+menyampaikan|semoga\s+bisa\s+dimuat)\b/i.test(lower)) return true;
   return false;
 }
@@ -298,6 +300,7 @@ function stripPrBoilerplate(raw: string): string {
   return raw
     .replace(/\[image:[^\]]*\]/gi, " ")
     .replace(/<https?:\/\/[^>]+>/gi, " ")
+    .replace(/<[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}>/gi, " ")
     .replace(/\(\s*dengarkan[^)]*\)\s*/gi, " ")
     .replace(/https?:\/\/[^\s)>\]]+/gi, " ")
     .replace(/\*/g, "")
