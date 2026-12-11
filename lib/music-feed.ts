@@ -521,6 +521,48 @@ function mapSheetRowsByHeader(
   return results;
 }
 
+const RELEASE_TITLE_PATTERN =
+  /\b(single|album|ep|mini\s+album|lagu\s+baru|rilis|music\s+video|video\s+musik|mv|debut|track|remix)\b/i;
+const STAGE_TITLE_PATTERN =
+  /\b(konser|gigs?|festival|fest|tur\b|tour\b|showcase|lineup|line-up|tiket|ticket|panggung|jadwal\s+manggung|live\s+in)\b/i;
+
+function normalizeFeedCategory(
+  rawCategory: string,
+  title: string,
+  isCurated: boolean
+): string {
+  const key = rawCategory.trim().toLowerCase();
+
+  let canonical = "NawRELEASE!";
+  if (key.includes("panggung") || key.includes("pendar")) {
+    canonical = "Pendar Panggung Lokal";
+  } else if (key.includes("nawrelease") || key.includes("release") || key.includes("rilis")) {
+    canonical = "NawRELEASE!";
+  } else if (key.includes("nawave")) {
+    canonical = "NAWAVE";
+  } else if (key.includes("nawloop")) {
+    canonical = "NawLOOPS";
+  } else if (key.includes("news") || key.includes("berita")) {
+    canonical = "NawaKNOW News";
+  } else if (key.includes("festival") || key.includes("live")) {
+    canonical = "Festival & Live";
+  } else if (rawCategory.trim()) {
+    canonical = rawCategory.trim();
+  }
+
+  // Untuk auto-feed non-kurasi (WebFeed), koreksi jika judul jelas rilisan lagu tapi nyasar ke Panggung
+  if (
+    !isCurated &&
+    canonical === "Pendar Panggung Lokal" &&
+    RELEASE_TITLE_PATTERN.test(title) &&
+    !STAGE_TITLE_PATTERN.test(title)
+  ) {
+    return "NawRELEASE!";
+  }
+
+  return canonical;
+}
+
 function rowPriorityScore(row: NormalizedSheetRow): number {
   return (row.isCurated ? 10 : 0) + (row.imageUrl ? 1 : 0) + (row.fullBody ? 1 : 0);
 }
@@ -609,7 +651,7 @@ export async function fetchFromGoogleSheetCsv(): Promise<{
       uniqueRows.map(async (row, index) => {
         const title = cleanNewsTitle(row.title) || row.title;
         const slug = slugifyTitle(title) || `nawaknow-release-${index}`;
-        const category = row.category || "NawRELEASE!";
+        const category = normalizeFeedCategory(row.category, title, row.isCurated);
         const publicMediaUrl = sanitizePublicMediaUrl(row.url);
         const source = row.source || "Nawaknow Editorial";
         const imageUrl = await resolveMediaThumbnail(row.imageUrl, publicMediaUrl);
