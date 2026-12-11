@@ -42,7 +42,7 @@ export function RegisterForm() {
       return;
     }
 
-    login(username, password);
+    await login(username, password);
     setStatus("success");
 
     setTimeout(() => {

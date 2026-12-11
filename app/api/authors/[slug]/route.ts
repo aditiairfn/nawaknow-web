@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma/client";
 import { updateAuthorSchema } from "@/lib/validations/author";
 
@@ -7,6 +8,9 @@ type RouteContext = {
 };
 
 export async function DELETE(_request: Request, context: RouteContext) {
+  const auth = await requireAdmin();
+  if ("errorResponse" in auth) return auth.errorResponse;
+
   const { slug } = await context.params;
 
   const author = await prisma.author.findUnique({ where: { slug } });
@@ -23,6 +27,9 @@ export async function DELETE(_request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
+  const auth = await requireAdmin();
+  if ("errorResponse" in auth) return auth.errorResponse;
+
   const { slug } = await context.params;
   const body = await request.json();
 

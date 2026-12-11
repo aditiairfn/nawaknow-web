@@ -114,9 +114,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             variant="ghost"
             size="sm"
             className="w-full"
-            onClick={() => {
-              logout();
+            onClick={async () => {
+              await logout();
               router.push("/login");
+              router.refresh();
             }}
           >
             <LogOut className="size-4" aria-hidden />

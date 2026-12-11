@@ -1,9 +1,17 @@
-import { AdminShell } from "@/components/admin/admin-shell";
+import { redirect } from "next/navigation";
 
-export default function AdminLayout({
+import { AdminShell } from "@/components/admin/admin-shell";
+import { getSessionFromCookies } from "@/lib/auth/session";
+
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const session = await getSessionFromCookies();
+  if (!session) {
+    redirect("/login");
+  }
+
   return <AdminShell>{children}</AdminShell>;
 }

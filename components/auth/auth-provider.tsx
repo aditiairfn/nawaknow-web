@@ -11,13 +11,9 @@ import {
 } from "react";
 
 import {
-  authenticateDemoUser,
-  createDemoAdminUser,
-  createAuthorUser,
   createReaderUser,
-  DEMO_ADMIN_USERNAME,
   DEMO_AUTH_STORAGE_KEY,
-  DEMO_AUTHOR_USERNAME,
+  findRegisteredUser,
   registerDemoUser,
   type DemoUser,
   type RegisterInput,
@@ -30,16 +26,14 @@ type AuthContextValue = {
   isAuthor: boolean;
   canAccessCms: boolean;
   isLoggedIn: boolean;
-  login: (username: string, password: string) => DemoUser | null;
+  login: (username: string, password: string) => Promise<DemoUser | null>;
   register: (input: RegisterInput) => { ok: true } | { ok: false; error: string };
-  loginAsAdminDemo: () => void;
-  loginAsAuthorDemo: () => void;
-  logout: () => void;
+  logout: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function readStoredUser(): DemoUser | null {
+function readStoredReaderUser(): DemoUser | null {
   if (typeof window === "undefined") {
     return null;
   }
@@ -48,17 +42,18 @@ function readStoredUser(): DemoUser | null {
     if (!raw) {
       return null;
     }
-    return JSON.parse(raw) as DemoUser;
+    const parsed = JSON.parse(raw) as DemoUser;
+    return parsed?.role === "reader" ? parsed : null;
   } catch {
     return null;
   }
 }
 
-function persistUser(user: DemoUser | null) {
+function persistReaderUser(user: DemoUser | null) {
   if (typeof window === "undefined") {
     return;
   }
-  if (user) {
+  if (user && user.role === "reader") {
     sessionStorage.setItem(DEMO_AUTH_STORAGE_KEY, JSON.stringify(user));
   } else {
     sessionStorage.removeItem(DEMO_AUTH_STORAGE_KEY);
@@ -71,44 +66,70 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
-      setUser(readStoredUser());
-      setIsReady(true);
-    });
+    async function loadSession() {
+      try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        if (res.ok) {
+          const data = (await res.json()) as { user: DemoUser | null };
+          if (active && data.user) {
+            setUser(data.user);
+            setIsReady(true);
+            return;
+          }
+        }
+      } catch {
+        // ignore network error and fall back to reader session if any
+      }
+      if (active) {
+        setUser(readStoredReaderUser());
+        setIsReady(true);
+      }
+    }
+    void loadSession();
     return () => {
       active = false;
     };
   }, []);
 
-  const login = useCallback((username: string, password: string) => {
-    const nextUser = authenticateDemoUser(username, password);
-    if (!nextUser) {
-      return null;
+  const login = useCallback(async (username: string, password: string) => {
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { user: DemoUser };
+        persistReaderUser(null);
+        setUser(data.user);
+        return data.user;
+      }
+    } catch {
+      // fall through to reader check
     }
-    persistUser(nextUser);
-    setUser(nextUser);
-    return nextUser;
+
+    const registered = findRegisteredUser(username, password);
+    if (registered) {
+      const readerUser = createReaderUser(registered.name, registered.username);
+      persistReaderUser(readerUser);
+      setUser(readerUser);
+      return readerUser;
+    }
+
+    return null;
   }, []);
 
   const register = useCallback((input: RegisterInput) => {
     return registerDemoUser(input);
   }, []);
 
-  const loginAsAdminDemo = useCallback(() => {
-    const nextUser = createDemoAdminUser(DEMO_ADMIN_USERNAME);
-    persistUser(nextUser);
-    setUser(nextUser);
-  }, []);
-
-  const loginAsAuthorDemo = useCallback(() => {
-    const nextUser = createAuthorUser(DEMO_AUTHOR_USERNAME);
-    persistUser(nextUser);
-    setUser(nextUser);
-  }, []);
-
-  const logout = useCallback(() => {
-    persistUser(null);
+  const logout = useCallback(async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // ignore
+    }
+    persistReaderUser(null);
     setUser(null);
   }, []);
 
@@ -122,11 +143,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoggedIn: Boolean(user),
       login,
       register,
-      loginAsAdminDemo,
-      loginAsAuthorDemo,
       logout,
     }),
-    [user, isReady, login, register, loginAsAdminDemo, loginAsAuthorDemo, logout]
+    [user, isReady, login, register, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

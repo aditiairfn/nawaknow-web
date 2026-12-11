@@ -8,16 +8,10 @@ import { Loader2 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  DEMO_ADMIN_PASSWORD,
-  DEMO_ADMIN_USERNAME,
-  DEMO_AUTHOR_PASSWORD,
-  DEMO_AUTHOR_USERNAME,
-} from "@/lib/auth/demo-auth";
 
 export function LoginForm() {
   const router = useRouter();
-  const { login, loginAsAdminDemo, loginAsAuthorDemo } = useAuth();
+  const { login } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -27,9 +21,8 @@ export function LoginForm() {
     event.preventDefault();
     setError("");
     setIsSubmitting(true);
-    await new Promise((resolve) => setTimeout(resolve, 500));
 
-    const loggedInUser = login(username, password);
+    const loggedInUser = await login(username, password);
     setIsSubmitting(false);
 
     if (!loggedInUser) {
@@ -47,18 +40,6 @@ export function LoginForm() {
     router.refresh();
   }
 
-  function handleDemoAdmin() {
-    loginAsAdminDemo();
-    router.push("/admin");
-    router.refresh();
-  }
-
-  function handleDemoAuthor() {
-    loginAsAuthorDemo();
-    router.push("/admin/posts");
-    router.refresh();
-  }
-
   return (
     <div className="space-y-6">
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
@@ -70,7 +51,7 @@ export function LoginForm() {
             id="username"
             name="username"
             autoComplete="username"
-            placeholder={DEMO_ADMIN_USERNAME}
+            placeholder="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             disabled={isSubmitting}
@@ -110,34 +91,6 @@ export function LoginForm() {
         </Button>
       </form>
 
-      <div className="relative">
-        <div className="absolute inset-0 flex items-center">
-          <span className="w-full border-t" />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-background px-2 text-muted-foreground">Demo</span>
-        </div>
-      </div>
-
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          onClick={handleDemoAdmin}
-        >
-          Enter as admin
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          onClick={handleDemoAuthor}
-        >
-          Enter as author
-        </Button>
-      </div>
-
       <p className="text-center text-sm text-muted-foreground">
         Don&apos;t have an account?{" "}
         <Link
@@ -146,16 +99,6 @@ export function LoginForm() {
         >
           Sign up
         </Link>
-      </p>
-
-      <p className="text-center text-xs text-muted-foreground">
-        Admin:{" "}
-        <code className="rounded bg-muted px-1 py-0.5">{DEMO_ADMIN_USERNAME}</code> /{" "}
-        <code className="rounded bg-muted px-1 py-0.5">{DEMO_ADMIN_PASSWORD}</code>
-        <br />
-        Author:{" "}
-        <code className="rounded bg-muted px-1 py-0.5">{DEMO_AUTHOR_USERNAME}</code> /{" "}
-        <code className="rounded bg-muted px-1 py-0.5">{DEMO_AUTHOR_PASSWORD}</code>
       </p>
     </div>
   );

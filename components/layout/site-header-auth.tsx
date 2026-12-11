@@ -36,8 +36,8 @@ export function SiteHeaderAuth() {
           size="icon"
           title={`Log out (${user.name})`}
           aria-label="Log out"
-          onClick={() => {
-            logout();
+          onClick={async () => {
+            await logout();
             window.location.href = "/";
           }}
         >

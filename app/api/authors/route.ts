@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma/client";
 import { createAuthorSchema } from "@/lib/validations/author";
 
@@ -11,6 +12,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+    const auth = await requireAdmin();
+    if ("errorResponse" in auth) return auth.errorResponse;
+
     const body = await request.json();
     const parsed = createAuthorSchema.safeParse(body);
 
