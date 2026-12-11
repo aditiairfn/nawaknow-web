@@ -472,7 +472,7 @@ function rewriteNewsWithClario_(prompt, diagOut) {
   const customModel = (props.getProperty("CLARIO_MODEL") || "").trim();
   const models = customModel
     ? [customModel]
-    : ["google/gemini-3.6-flash", "google/gemini-2.5-flash", "gemini-2.5-flash", "gpt-4o-mini"];
+    : ["clario/gemini-3.7-flash-auto", "clario/glm-5.3-flash-auto", "clario/minimax-m3.1-flash", "clario/claude-sonnet-5"];
 
   for (let i = 0; i < models.length; i++) {
     try {
@@ -528,7 +528,7 @@ function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName, diagOut) {
     return null;
   }
 
-  const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
   for (let i = 0; i < models.length; i++) {
     try {
       const endpoint =
