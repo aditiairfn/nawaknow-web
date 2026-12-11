@@ -427,14 +427,8 @@ function cleanWebNoiseParagraphs_(text) {
     .slice(0, 4000);
 }
 
-function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName) {
-  const apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
-  if (!apiKey) {
-    Logger.log("GEMINI_API_KEY belum diisi di Script Properties Apps Script.");
-    return null;
-  }
-
-  const prompt = [
+function buildRewritePrompt_(rawTitle, rawBody, sourceName) {
+  return [
     "Kamu adalah editor berita musik independen Nawaknow Media (bahasa Indonesia natural, tajam, informatif, tidak kaku).",
     "Tulis ulang berita berikut berdasarkan fakta-fakta intinya SAJA dengan sudut pandang redaksi Nawaknow (JANGAN menerjemahkan kata per kata dan JANGAN menyalin kalimat asli).",
     "Abaikan teks UI seperti nama fotografer, tombol share, tag, ajakan newsletter, atau tautan.",
@@ -446,6 +440,74 @@ function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName) {
     "Materi:",
     rawBody.slice(0, 3500),
   ].join("\n");
+}
+
+function parseRewriteJson_(text) {
+  if (!text) return null;
+  const cleaned = String(text)
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```$/i, "")
+    .trim();
+  const parsed = JSON.parse(cleaned);
+  return parsed && parsed.title && parsed.body ? parsed : null;
+}
+
+function rewriteNewsWithClario_(prompt) {
+  const props = PropertiesService.getScriptProperties();
+  const clarioKey = props.getProperty("CLARIO_API_KEY");
+  if (!clarioKey) return null;
+
+  const customModel = (props.getProperty("CLARIO_MODEL") || "").trim();
+  const models = customModel
+    ? [customModel]
+    : ["google/gemini-3.6-flash", "google/gemini-2.5-flash"];
+
+  for (let i = 0; i < models.length; i++) {
+    try {
+      const res = UrlFetchApp.fetch("https://clariohub.id/v1/chat/completions", {
+        method: "post",
+        contentType: "application/json",
+        headers: { Authorization: "Bearer " + clarioKey.trim() },
+        muteHttpExceptions: true,
+        payload: JSON.stringify({
+          model: models[i],
+          messages: [{ role: "user", content: prompt }],
+          temperature: 0.4,
+          response_format: { type: "json_object" },
+        }),
+      });
+      const code = res.getResponseCode();
+      if (code !== 200) {
+        Logger.log("ClarioHub " + models[i] + " HTTP " + code + ": " + res.getContentText().slice(0, 300));
+        continue;
+      }
+      const data = JSON.parse(res.getContentText() || "{}");
+      const content =
+        data.choices &&
+        data.choices[0] &&
+        data.choices[0].message &&
+        data.choices[0].message.content;
+      const parsed = parseRewriteJson_(content);
+      if (parsed) return parsed;
+    } catch (e) {
+      Logger.log("ClarioHub " + models[i] + " error: " + e);
+    }
+  }
+  return null;
+}
+
+function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName) {
+  const prompt = buildRewritePrompt_(rawTitle, rawBody, sourceName);
+
+  const clarioRes = rewriteNewsWithClario_(prompt);
+  if (clarioRes) return clarioRes;
+
+  const apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
+  if (!apiKey) {
+    Logger.log("CLARIO_API_KEY dan GEMINI_API_KEY belum diisi di Script Properties Apps Script.");
+    return null;
+  }
 
   const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
   for (let i = 0; i < models.length; i++) {
@@ -477,10 +539,8 @@ function rewriteNewsWithGemini_(rawTitle, rawBody, sourceName) {
         data.candidates[0].content &&
         data.candidates[0].content.parts &&
         data.candidates[0].content.parts[0];
-      if (!part || !part.text) continue;
-      const cleanedJson = part.text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-      const parsed = JSON.parse(cleanedJson);
-      if (parsed.title && parsed.body) return parsed;
+      const parsed = parseRewriteJson_(part && part.text);
+      if (parsed) return parsed;
     } catch (e) {
       Logger.log("Gemini " + models[i] + " error: " + e);
     }
@@ -494,7 +554,7 @@ function testGeminiKey() {
     "Scottish post-rock veterans Mogwai have announced a career-spanning compilation called Happy Tears, featuring a collaboration with Iggy Pop.",
     "Stereogum"
   );
-  Logger.log(res ? "OK: " + JSON.stringify(res) : "GAGAL: cek log di atas (kemungkinan GEMINI_API_KEY belum ada di Script Properties Apps Script).");
+  Logger.log(res ? "OK: " + JSON.stringify(res) : "GAGAL: cek log di atas (pastikan CLARIO_API_KEY atau GEMINI_API_KEY ada di Script Properties).");
 }
 
 function syncLocalRssToDrafts() {
