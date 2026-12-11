@@ -24,17 +24,17 @@ const DEFAULT_FEEDS: FeedSource[] = [
   {
     name: "Pophariini",
     url: "https://pophariini.com/feed/",
-    category: "NawRELEASE!",
+    category: "NawaKNOW News",
   },
   {
     name: "Whiteboard Journal",
     url: "https://www.whiteboardjournal.com/feed/",
-    category: "NawRELEASE!",
+    category: "NawaKNOW News",
   },
   {
     name: "NME Music",
     url: "https://www.nme.com/news/music/feed",
-    category: "NawRELEASE!",
+    category: "NawaKNOW News",
   },
 ];
 
@@ -151,13 +151,20 @@ function parseRssItems(xml: string, source: FeedSource): MusicFeedItem[] {
     const excerpt =
       rawDesc.length > 160 ? `${rawDesc.slice(0, 157)}...` : rawDesc;
 
+    let detectedCategory = source.category;
+    if (STAGE_TITLE_PATTERN.test(title)) {
+      detectedCategory = "Pendar Panggung Lokal";
+    } else if (RELEASE_TITLE_PATTERN.test(title)) {
+      detectedCategory = "NawRELEASE!";
+    }
+
     items.push({
       id: `${source.name.toLowerCase().replace(/\s+/g, "-")}-${i}`,
       title,
       excerpt,
       url,
       source: source.name,
-      category: source.category,
+      category: detectedCategory,
       publishedAt: safeIsoDate(pubDate),
       imageUrl: extractRssImage(block),
       isInternal: false,
