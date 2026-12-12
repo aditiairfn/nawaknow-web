@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   Film,
+  Flame,
   ImagePlus,
   Layers,
   Link2,
@@ -68,6 +69,37 @@ const TEMPLATE_OPTIONS: {
   },
 ];
 
+interface ShortSearchItem {
+  id: string;
+  url: string;
+  title: string;
+  duration: number;
+  viewCount: number;
+  uploader: string;
+  thumbnail: string;
+}
+
+const SHORTS_PRESET_QUERIES = [
+  { label: "Konser Viral", query: "konser musik indonesia pecah" },
+  { label: "Panggung Indie", query: "live konser indie indonesia" },
+  { label: "Musisi & Studio", query: "musisi producer studio indonesia" },
+  { label: "Cover & Jamming", query: "cover lagu jamming viral indonesia" },
+  { label: "Drummer / Skill", query: "drummer gitaris skill konser" },
+];
+
+function formatCompactViews(views: number): string {
+  if (!views) return "Viral";
+  if (views >= 1_000_000) return `${(views / 1_000_000).toFixed(1)}M views`;
+  if (views >= 1_000) return `${Math.round(views / 1_000)}K views`;
+  return `${views} views`;
+}
+
+function formatDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const initialArticle = articles[0];
   const [selectedId, setSelectedId] = useState<string>(initialArticle?.id ?? "");
@@ -113,6 +145,10 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const [videoSourceUrl, setVideoSourceUrl] = useState<string>("");
   const [fetchingVideo, setFetchingVideo] = useState(false);
   const [videoFetchError, setVideoFetchError] = useState<string>("");
+  const [shortsQuery, setShortsQuery] = useState<string>("konser musik indonesia pecah");
+  const [shortsResults, setShortsResults] = useState<ShortSearchItem[]>([]);
+  const [searchingShorts, setSearchingShorts] = useState(false);
+  const [shortsSearchError, setShortsSearchError] = useState<string>("");
   const [hookSeconds, setHookSeconds] = useState<number>(3);
   const [renderProgress, setRenderProgress] = useState<number | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
@@ -202,9 +238,10 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     setVideoFetchError("");
   };
 
-  const handleFetchVideoByUrl = async () => {
-    const trimmed = videoSourceUrl.trim();
+  const fetchVideoFromUrl = async (targetUrl: string) => {
+    const trimmed = targetUrl.trim();
     if (!trimmed) return;
+    setVideoSourceUrl(trimmed);
     setFetchingVideo(true);
     setVideoFetchError("");
     try {
@@ -244,6 +281,36 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       setVideoFetchError("Gagal menghubungi server studio.");
     } finally {
       setFetchingVideo(false);
+    }
+  };
+
+  const handleFetchVideoByUrl = async () => {
+    await fetchVideoFromUrl(videoSourceUrl);
+  };
+
+  const handleSearchShorts = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? shortsQuery).trim();
+    if (!q) return;
+    if (overrideQuery !== undefined) setShortsQuery(overrideQuery);
+    setSearchingShorts(true);
+    setShortsSearchError("");
+    try {
+      const res = await fetch(
+        `/api/studio/search-shorts?q=${encodeURIComponent(q)}`
+      );
+      const data = (await res.json()) as {
+        items?: ShortSearchItem[];
+        error?: string;
+      };
+      if (!res.ok || !data.items) {
+        setShortsSearchError(data.error || "Gagal mencari YouTube Shorts.");
+        return;
+      }
+      setShortsResults(data.items);
+    } catch {
+      setShortsSearchError("Gagal menghubungi server studio.");
+    } finally {
+      setSearchingShorts(false);
     }
   };
 
@@ -845,6 +912,114 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       onChange={handleVideoUpload}
                     />
                   </label>
+                </div>
+
+                {/* Viral YouTube Shorts Finder */}
+                <div className="space-y-2.5 rounded-lg border border-white/10 bg-[#0C0F0A] p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-medium text-white">
+                      <Flame className="h-3.5 w-3.5 text-[#FF8E72]" />
+                      Cari Video Viral Shorts (YouTube)
+                    </span>
+                    <span className="text-[10px] text-white/45">
+                      Urut views tertinggi
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {SHORTS_PRESET_QUERIES.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        disabled={searchingShorts}
+                        onClick={() => void handleSearchShorts(preset.query)}
+                        className="rounded-md border border-white/10 bg-[#141711] px-2 py-1 text-[11px] text-white/80 transition hover:border-[#B9F005] hover:text-white disabled:opacity-50"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-white/40" />
+                      <input
+                        type="text"
+                        value={shortsQuery}
+                        onChange={(e) => setShortsQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void handleSearchShorts();
+                          }
+                        }}
+                        placeholder="Cari artis, konser, atau topik musik..."
+                        className="w-full rounded-md border border-white/15 bg-[#141711] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={searchingShorts || !shortsQuery.trim()}
+                      onClick={() => void handleSearchShorts()}
+                      className="h-8 shrink-0 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 disabled:opacity-50"
+                    >
+                      {searchingShorts ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        "Cari Shorts"
+                      )}
+                    </Button>
+                  </div>
+
+                  {shortsSearchError && (
+                    <p className="text-[11px] text-[#FF8E72]">
+                      {shortsSearchError}
+                    </p>
+                  )}
+
+                  {shortsResults.length > 0 && (
+                    <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                      {shortsResults.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center gap-2.5 rounded-md border border-white/10 bg-[#141711] p-2"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.thumbnail}
+                            alt=""
+                            className="h-14 w-10 shrink-0 rounded object-cover"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-[11px] font-medium leading-snug text-white">
+                              {item.title}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-white/50">
+                              <span className="truncate max-w-[110px]">
+                                {item.uploader}
+                              </span>
+                              <span>•</span>
+                              <span className="text-[#B9F005]">
+                                {formatCompactViews(item.viewCount)}
+                              </span>
+                              <span>•</span>
+                              <span>{formatDuration(item.duration)}</span>
+                            </div>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={fetchingVideo}
+                            onClick={() => void fetchVideoFromUrl(item.url)}
+                            className="h-7 shrink-0 bg-[#B9F005] px-2.5 text-[11px] font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90 disabled:opacity-50"
+                          >
+                            Pakai
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </>
             )}
