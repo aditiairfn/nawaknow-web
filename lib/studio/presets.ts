@@ -129,6 +129,9 @@ export interface StudioDraft {
   photoX: number; // 0..1 (default 0.5)
   photoY: number; // 0..1 (default 0.35)
   photoZoom: number; // 1..2 (default 1)
+  textSizeScale: number; // 0.7..1.5 (default 1)
+  textOffsetX: number; // -120..120 px (default 0)
+  textOffsetY: number; // -240..240 px (default 0)
   coverHeadline: string;
   detailSubheading: string;
   bulletHeading: string;
@@ -260,6 +263,9 @@ export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
     photoX: 0.5,
     photoY: 0.35,
     photoZoom: 1,
+    textSizeScale: 1,
+    textOffsetX: 0,
+    textOffsetY: 0,
     coverHeadline: item.title,
     detailSubheading: `Sorotan ${item.category} — ${item.source}`,
     bulletHeading: "✨ Poin Penting:",

@@ -402,14 +402,17 @@ export async function renderCarouselSlide1(
   const bandHeight = 365;
   const bottomPeek = 135;
   const bandY = IG_HEIGHT - bottomPeek - bandHeight;
+  const textScale = draft.textSizeScale || 1;
+  const offsetX = draft.textOffsetX || 0;
+  const offsetY = draft.textOffsetY || 0;
 
   // Auto-fit font size inside the fixed 365px band matching dwp 26 1-2.jpg
-  let fontSize = 62;
-  let lineHeight = 76;
+  let fontSize = Math.round(62 * textScale);
+  let lineHeight = Math.round(fontSize * 1.22);
   let lines: string[] = [];
-  for (const size of [62, 54, 48]) {
-    fontSize = size;
-    lineHeight = Math.round(size * 1.22);
+  for (const baseSize of [62, 54, 48]) {
+    fontSize = Math.round(baseSize * textScale);
+    lineHeight = Math.round(fontSize * 1.22);
     ctx.font = `500 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
     lines = wrapTextLines(ctx, headline, boxMaxW, 4);
     if (lines.length * lineHeight <= bandHeight - 72) break;
@@ -423,9 +426,10 @@ export async function renderCarouselSlide1(
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
 
-  const textStartY = bandY + (bandHeight - lines.length * lineHeight) / 2 + 4;
+  const textStartY =
+    bandY + (bandHeight - lines.length * lineHeight) / 2 + 4 + offsetY;
   lines.forEach((line, idx) => {
-    ctx.fillText(line, 72, textStartY + idx * lineHeight);
+    ctx.fillText(line, 72 + offsetX, textStartY + idx * lineHeight);
   });
 
   if (onTopTemplate) {
@@ -605,14 +609,20 @@ export async function renderReleaseSlide(
     }
   }
 
+  const textScale = draft.textSizeScale || 1;
+  const offsetX = draft.textOffsetX || 0;
+  const offsetY = draft.textOffsetY || 0;
+  const fontSize = Math.round(34 * textScale);
+  const lineHeight = Math.round(43 * textScale);
+
   measureAndDrawRichSwitzer(
     ctx,
     draft.releaseLead,
-    74,
-    footerY - 38,
+    74 + offsetX,
+    footerY - 38 + offsetY,
     IG_WIDTH - 140,
-    34,
-    43,
+    fontSize,
+    lineHeight,
     8
   );
 }
@@ -630,20 +640,23 @@ export function drawReelsHookOverlay(
   ).toUpperCase();
 
   // Exact pixel measurements from Visual/contoh reels.png (1080x1920)
-  const boxX = 140;
+  const textScale = draft.textSizeScale || 1;
+  const offsetX = draft.textOffsetX || 0;
+  const offsetY = draft.textOffsetY || 0;
+  const boxX = 140 + offsetX;
   const boxW = 810;
-  const boxY = 1254;
+  const boxY = 1254 + offsetY;
   const boxH = 164;
   const padX = 26;
 
   ctx.save();
 
-  let fontSize = 52;
-  let lineH = 61;
+  let fontSize = Math.round(52 * textScale);
+  let lineH = Math.round(fontSize * 1.18);
   let lines: string[] = [];
-  for (const size of [52, 46, 40]) {
-    fontSize = size;
-    lineH = Math.round(size * 1.18);
+  for (const baseSize of [52, 46, 40]) {
+    fontSize = Math.round(baseSize * textScale);
+    lineH = Math.round(fontSize * 1.18);
     ctx.font = `800 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
     lines = wrapTextLines(ctx, hookText, boxW - padX * 2, 3);
     if (lines.length * lineH <= boxH - 28) break;

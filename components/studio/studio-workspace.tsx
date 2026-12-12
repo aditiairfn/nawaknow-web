@@ -117,6 +117,9 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
           photoX: 0.5,
           photoY: 0.35,
           photoZoom: 1,
+          textSizeScale: 1,
+          textOffsetX: 0,
+          textOffsetY: 0,
           coverHeadline: "Judul Berita Nawaknow",
           detailSubheading: "Sorotan Musik Lokal",
           bulletHeading: "✨ Poin Penting:",
@@ -710,6 +713,95 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                   }
                   className="w-full accent-[#B9F005]"
                 />
+              </div>
+            </div>
+
+            {/* Text Position & Size Controls */}
+            <div className="space-y-2 rounded-lg border border-white/10 bg-[#0C0F0A]/70 p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/60">
+                  Posisi &amp; Ukuran Teks
+                </span>
+                {(draft.textOffsetX !== 0 ||
+                  draft.textOffsetY !== 0 ||
+                  draft.textSizeScale !== 1) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((p) => ({
+                        ...p,
+                        textOffsetX: 0,
+                        textOffsetY: 0,
+                        textSizeScale: 1,
+                      }))
+                    }
+                    className="text-[10px] font-medium text-[#B9F005] hover:underline"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                    <span>Teks X</span>
+                    <span>{draft.textOffsetX}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-120}
+                    max={120}
+                    step={4}
+                    value={draft.textOffsetX}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        textOffsetX: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full accent-[#B9F005]"
+                  />
+                </div>
+                <div>
+                  <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                    <span>Teks Y</span>
+                    <span>{draft.textOffsetY}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-240}
+                    max={240}
+                    step={4}
+                    value={draft.textOffsetY}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        textOffsetY: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full accent-[#B9F005]"
+                  />
+                </div>
+                <div>
+                  <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                    <span>Ukuran</span>
+                    <span>{Math.round(draft.textSizeScale * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.7}
+                    max={1.5}
+                    step={0.05}
+                    value={draft.textSizeScale}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        textSizeScale: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full accent-[#B9F005]"
+                  />
+                </div>
               </div>
             </div>
 
