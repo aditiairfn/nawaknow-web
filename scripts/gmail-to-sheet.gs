@@ -422,16 +422,27 @@ function syncPressReleasesFromGmail() {
 
       const rawAll = (msg.getPlainBody() || "") + "\n" + (msg.getBody() || "");
       const driveAssets = findMediaKitAssets(extractDriveFolderId(rawAll), 0);
-      const fullBody = buildCleanBody(msg, driveAssets.docText);
-      const flatBody = fullBody.replace(/\s+/g, " ").trim();
+      let finalTitle = subject;
+      let fullBody = buildCleanBody(msg, driveAssets.docText);
+      let flatBody = fullBody.replace(/\s+/g, " ").trim();
+      let customExcerpt = "";
+      const senderName = msg.getFrom().replace(/<.*?>/g, "").trim() || "Email PR";
+
+      const rewrittenPr = rewriteNewsWithGemini_(subject, fullBody, senderName);
+      if (rewrittenPr) {
+        finalTitle = String(rewrittenPr.title || subject).trim();
+        fullBody = String(rewrittenPr.body || fullBody).trim().slice(0, 4000);
+        flatBody = fullBody.replace(/\s+/g, " ").trim();
+        customExcerpt = String(rewrittenPr.excerpt || "").trim();
+      }
 
       sheet.appendRow([
         msg.getDate().toISOString(),
-        subject,
-        flatBody.length > 180 ? flatBody.slice(0, 177) + "..." : flatBody,
+        finalTitle,
+        customExcerpt || (flatBody.length > 180 ? flatBody.slice(0, 177) + "..." : flatBody),
         extractPublicMediaUrl(rawAll),
-        detectCategory_(subject, flatBody, "NawRELEASE!"),
-        "Email PR (" + (msg.getFrom().replace(/<.*?>/g, "").trim() || "Email PR") + ")",
+        detectCategory_(finalTitle, flatBody, "NawRELEASE!"),
+        "Email PR (" + senderName + ")",
         msgId,
         fullBody,
         resolveCoverImage(msg, msgId, driveAssets),

@@ -1,6 +1,11 @@
 import type { MusicFeedItem } from "@/lib/music-feed";
 
 export type StudioTemplate = "carousel" | "release" | "reels";
+export type WatermarkCorner =
+  | "top-left"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-right";
 
 export interface BrandColor {
   id: string;
@@ -142,6 +147,7 @@ export interface StudioDraft {
   releaseBlurb: string;
   reelsHook: string;
   videoCredit: string;
+  watermarkCorner: WatermarkCorner;
   caption: string;
   sourceLabel: string;
 }
@@ -276,6 +282,7 @@ export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
     releaseBlurb: DEFAULT_RELEASE_BLURB,
     reelsHook,
     videoCredit: "",
+    watermarkCorner: "top-left",
     caption,
     sourceLabel: item.source,
   };

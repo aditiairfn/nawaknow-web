@@ -14,6 +14,7 @@ import {
   Link2,
   Loader2,
   Palette,
+  RefreshCw,
   Search,
   Sparkles,
   Upload,
@@ -28,6 +29,7 @@ import {
   type PalettePreset,
   type StudioDraft,
   type StudioTemplate,
+  type WatermarkCorner,
 } from "@/lib/studio/presets";
 import {
   downloadCanvasPng,
@@ -101,6 +103,8 @@ function formatDuration(seconds: number): string {
 }
 
 export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
+  const [feedArticles, setFeedArticles] = useState<MusicFeedItem[]>(articles);
+  const [refreshingFeed, setRefreshingFeed] = useState(false);
   const initialArticle = articles[0];
   const [selectedId, setSelectedId] = useState<string>(initialArticle?.id ?? "");
   const [searchQuery, setSearchQuery] = useState("");
@@ -131,6 +135,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
             "Rilis mingguan dari nawaknow adalah inisiatif yang bertujuan untuk memperkenalkan dan mempromosikan lagu-lagu baru setiap minggu.",
           reelsHook: "AKHIRNYA RILIS JUGA MINGGU INI",
           videoCredit: "",
+          watermarkCorner: "top-left",
           caption: "#Nawaknow #MusikIndonesia",
           sourceLabel: "Redaksi Nawaknow",
         }
@@ -143,6 +148,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   );
 
   const [reelsPreviewTransparent, setReelsPreviewTransparent] = useState(false);
+  const [showSafeZone, setShowSafeZone] = useState(false);
   const [videoFileUrl, setVideoFileUrl] = useState<string>("");
   const [videoFileName, setVideoFileName] = useState<string>("");
   const [videoSourceUrl, setVideoSourceUrl] = useState<string>("");
@@ -164,7 +170,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
 
   const filteredArticles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return articles.filter((a) => {
+    return feedArticles.filter((a) => {
       const catMatch =
         categoryFilter === "All" ||
         a.category.toLowerCase() === categoryFilter.toLowerCase();
@@ -172,7 +178,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       if (!q) return true;
       return `${a.title} ${a.source} ${a.category}`.toLowerCase().includes(q);
     });
-  }, [articles, searchQuery, categoryFilter]);
+  }, [feedArticles, searchQuery, categoryFilter]);
 
   // Re-render active canvases whenever draft, palette, or mode changes
   useEffect(() => {
@@ -342,10 +348,87 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     downloadCanvasPng(offscreen, `${slug}-hook-overlay.png`);
   };
 
+  const handleRefreshFeed = async () => {
+    setRefreshingFeed(true);
+    try {
+      const res = await fetch("/api/studio/articles", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { articles?: MusicFeedItem[] };
+      if (data.articles && data.articles.length > 0) {
+        setFeedArticles(data.articles);
+      }
+    } finally {
+      setRefreshingFeed(false);
+    }
+  };
+
+  const canvasToPngBlob = (canvas: HTMLCanvasElement) =>
+    new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+
   const handleExportVideo = async () => {
     if (!videoFileUrl) return;
-    setRenderProgress(1);
+    setRenderProgress(10);
     try {
+      // Try fast server-side ffmpeg MP4 render first
+      const hookCanvas = document.createElement("canvas");
+      await renderReelsCanvas(hookCanvas, draft, palette, {
+        transparent: true,
+        showHook: true,
+        showWatermark: false,
+      });
+      const hookBlob = await canvasToPngBlob(hookCanvas);
+
+      let watermarkBlob: Blob | null = null;
+      if (draft.videoCredit.trim()) {
+        const wmCanvas = document.createElement("canvas");
+        await renderReelsCanvas(wmCanvas, draft, palette, {
+          transparent: true,
+          showHook: false,
+          showWatermark: true,
+        });
+        watermarkBlob = await canvasToPngBlob(wmCanvas);
+      }
+
+      if (hookBlob) {
+        setRenderProgress(35);
+        const form = new FormData();
+        form.append("hookPng", hookBlob, "hook.png");
+        if (watermarkBlob) {
+          form.append("watermarkPng", watermarkBlob, "watermark.png");
+        }
+        form.append("hookSeconds", String(hookSeconds));
+
+        const idMatch = videoFileUrl.match(/[?&]id=([a-z0-9-]+)/i);
+        if (idMatch?.[1]) {
+          form.append("videoId", idMatch[1]);
+        } else {
+          const vidRes = await fetch(videoFileUrl);
+          const vidBlob = await vidRes.blob();
+          form.append("video", vidBlob, "input.mp4");
+        }
+
+        setRenderProgress(65);
+        const exportRes = await fetch("/api/studio/export-video", {
+          method: "POST",
+          body: form,
+        });
+
+        if (exportRes.ok) {
+          setRenderProgress(95);
+          const mp4Blob = await exportRes.blob();
+          const url = URL.createObjectURL(mp4Blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "nawaknow-reels-hook.mp4";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+          return;
+        }
+      }
+
+      // Fallback to browser MediaRecorder if ffmpeg route is unavailable
       const { blob, ext } = await exportVideoWithHook(
         videoFileUrl,
         draft,
@@ -447,7 +530,19 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 <Sparkles className="h-3.5 w-3.5" />
                 1. Sumber Artikel ({filteredArticles.length})
               </div>
-              <div className="flex gap-1">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  title="Tarik artikel terbaru dari Sheet & RSS"
+                  disabled={refreshingFeed}
+                  onClick={() => void handleRefreshFeed()}
+                  className="mr-1 inline-flex items-center gap-1 rounded border border-white/15 px-1.5 py-0.5 text-[10px] font-medium text-white/75 transition hover:border-[#B9F005] hover:text-white disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${refreshingFeed ? "animate-spin" : ""}`}
+                  />
+                  Refresh
+                </button>
                 {["All", "News", "Releases", "Gigs"].map((cat) => (
                   <button
                     key={cat}
@@ -932,6 +1027,32 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                     placeholder="Contoh: Video: @username"
                     className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
                   />
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] text-white/50">Posisi:</span>
+                    {(
+                      [
+                        { id: "top-left", label: "Kiri Atas" },
+                        { id: "top-right", label: "Kanan Atas" },
+                        { id: "bottom-left", label: "Kiri Bawah" },
+                        { id: "bottom-right", label: "Kanan Bawah" },
+                      ] as { id: WatermarkCorner; label: string }[]
+                    ).map((pos) => (
+                      <button
+                        key={pos.id}
+                        type="button"
+                        onClick={() =>
+                          setDraft((p) => ({ ...p, watermarkCorner: pos.id }))
+                        }
+                        className={`rounded border px-2 py-0.5 text-[10px] font-medium transition ${
+                          draft.watermarkCorner === pos.id
+                            ? "border-[#B9F005] bg-[#B9F005]/15 text-[#B9F005]"
+                            : "border-white/10 bg-[#0C0F0A] text-white/60 hover:text-white"
+                        }`}
+                      >
+                        {pos.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="space-y-2.5 rounded-lg border border-white/10 bg-[#0C0F0A] p-3">
@@ -1196,6 +1317,18 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                     <Button
                       size="sm"
                       variant="outline"
+                      onClick={() => setShowSafeZone((v) => !v)}
+                      className={`border-white/15 bg-transparent text-xs hover:bg-white/10 ${
+                        showSafeZone
+                          ? "border-[#B9F005] text-[#B9F005]"
+                          : "text-white"
+                      }`}
+                    >
+                      {showSafeZone ? "Sembunyikan Safe Zone" : "Safe Zone"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
                       onClick={() => setReelsPreviewTransparent((v) => !v)}
                       className="border-white/15 bg-transparent text-xs text-white hover:bg-white/10"
                     >
@@ -1312,6 +1445,21 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                         : "h-full w-full object-contain"
                     }
                   />
+                  {showSafeZone && (
+                    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between text-[9px] font-semibold uppercase tracking-wider text-white/90">
+                      <div className="flex h-[11%] items-center justify-center border-b border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20">
+                        Header / Status Bar
+                      </div>
+                      <div className="relative flex-1">
+                        <div className="absolute bottom-2 right-0 flex h-[56%] w-[16%] items-center justify-center border-l border-t border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20 text-center leading-tight">
+                          Like &amp; Share
+                        </div>
+                      </div>
+                      <div className="flex h-[20%] items-center justify-center border-t border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20">
+                        Caption &amp; Username Area
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

@@ -503,27 +503,34 @@ export async function renderCarouselSlide2(
     );
   }
 
-  const contentX = 86;
-  const maxContentW = IG_WIDTH - contentX * 2;
-  let cursorY = photoY + photoH + 56;
+  const textScale = draft.textSizeScale || 1;
+  const offsetX = draft.textOffsetX || 0;
+  const offsetY = draft.textOffsetY || 0;
+  const contentX = 86 + offsetX;
+  const maxContentW = IG_WIDTH - 86 * 2;
+  let cursorY = photoY + photoH + 56 + offsetY;
 
   ctx.fillStyle = palette.slide2BodyText;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
 
-  ctx.font = `500 32px "NawaApfel", "NawaSwitzer", sans-serif`;
+  const subSize = Math.round(32 * textScale);
+  const subLH = Math.round(42 * textScale);
+  ctx.font = `500 ${subSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
   const subLines = wrapTextLines(ctx, draft.detailSubheading, maxContentW, 2);
   subLines.forEach((line) => {
     ctx.fillText(line, contentX, cursorY);
-    cursorY += 42;
+    cursorY += subLH;
   });
 
-  cursorY += 24;
+  cursorY += Math.round(24 * textScale);
 
+  const bulletHeadSize = Math.round(30 * textScale);
+  const bulletHeadLH = Math.round(42 * textScale);
   if (draft.bulletHeading.trim()) {
-    ctx.font = `500 30px "NawaApfel", "NawaSwitzer", sans-serif`;
+    ctx.font = `500 ${bulletHeadSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
     ctx.fillText(draft.bulletHeading.trim(), contentX, cursorY);
-    cursorY += 42;
+    cursorY += bulletHeadLH;
   }
 
   const bullets = draft.bulletsText
@@ -532,31 +539,35 @@ export async function renderCarouselSlide2(
     .filter(Boolean)
     .slice(0, 4);
 
-  ctx.font = `500 28px "NawaApfel", "NawaSwitzer", sans-serif`;
+  const bulletSize = Math.round(28 * textScale);
+  const bulletLH = Math.round(37 * textScale);
+  ctx.font = `500 ${bulletSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
   for (const b of bullets) {
     const wrapped = wrapTextLines(ctx, `• ${b}`, maxContentW, 2);
     for (const line of wrapped) {
       if (cursorY > IG_HEIGHT - 190) break;
       ctx.fillText(line, contentX, cursorY);
-      cursorY += 37;
+      cursorY += bulletLH;
     }
   }
 
-  cursorY += 24;
+  cursorY += Math.round(24 * textScale);
 
   if (draft.bottomHeading.trim() && cursorY < IG_HEIGHT - 120) {
-    ctx.font = `500 30px "NawaApfel", "NawaSwitzer", sans-serif`;
+    ctx.font = `500 ${bulletHeadSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
     ctx.fillText(draft.bottomHeading.trim(), contentX, cursorY);
-    cursorY += 42;
+    cursorY += bulletHeadLH;
   }
 
   if (draft.bottomText.trim() && cursorY < IG_HEIGHT - 70) {
-    ctx.font = `500 27px "NawaApfel", "NawaSwitzer", sans-serif`;
+    const bottomSize = Math.round(27 * textScale);
+    const bottomLH = Math.round(36 * textScale);
+    ctx.font = `500 ${bottomSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
     const bottomLines = wrapTextLines(ctx, draft.bottomText, maxContentW, 4);
     for (const line of bottomLines) {
       if (cursorY > IG_HEIGHT - 48) break;
       ctx.fillText(line, contentX, cursorY);
-      cursorY += 36;
+      cursorY += bottomLH;
     }
   }
 }
@@ -702,7 +713,8 @@ export function drawReelsHookOverlay(
 
 export function drawReelsWatermark(
   ctx: CanvasRenderingContext2D,
-  creditText: string
+  creditText: string,
+  corner: "top-left" | "top-right" | "bottom-left" | "bottom-right" = "top-left"
 ) {
   const clean = creditText.trim();
   if (!clean) return;
@@ -713,8 +725,19 @@ export function drawReelsWatermark(
   const padX = 20;
   const boxH = 48;
   const boxW = Math.min(REELS_WIDTH - 128, textW + padX * 2);
-  const x = 64;
-  const y = 104;
+
+  let x = 64;
+  let y = 104;
+  if (corner === "top-right") {
+    x = REELS_WIDTH - 64 - boxW;
+    y = 104;
+  } else if (corner === "bottom-left") {
+    x = 64;
+    y = REELS_HEIGHT - 360;
+  } else if (corner === "bottom-right") {
+    x = REELS_WIDTH - 164 - boxW;
+    y = REELS_HEIGHT - 360;
+  }
 
   ctx.fillStyle = "rgba(12, 15, 10, 0.58)";
   ctx.beginPath();
@@ -732,7 +755,7 @@ export async function renderReelsCanvas(
   canvas: HTMLCanvasElement,
   draft: StudioDraft,
   palette: PalettePreset,
-  options: { transparent?: boolean; showHook?: boolean } = {}
+  options: { transparent?: boolean; showHook?: boolean; showWatermark?: boolean } = {}
 ) {
   canvas.width = REELS_WIDTH;
   canvas.height = REELS_HEIGHT;
@@ -772,7 +795,9 @@ export async function renderReelsCanvas(
   if (options.showHook !== false) {
     drawReelsHookOverlay(ctx, draft, palette, reelsTemplate);
   }
-  drawReelsWatermark(ctx, draft.videoCredit);
+  if (options.showWatermark !== false) {
+    drawReelsWatermark(ctx, draft.videoCredit, draft.watermarkCorner);
+  }
 }
 
 export function downloadCanvasPng(canvas: HTMLCanvasElement, filename: string) {
@@ -929,7 +954,7 @@ export async function exportVideoWithHook(
       if (video.currentTime <= hookSeconds) {
         drawReelsHookOverlay(ctx, draft, palette, reelsTemplate);
       }
-      drawReelsWatermark(ctx, draft.videoCredit);
+      drawReelsWatermark(ctx, draft.videoCredit, draft.watermarkCorner);
 
       onProgress?.(Math.min(99, Math.round((video.currentTime / duration) * 100)));
       requestAnimationFrame(drawFrame);
