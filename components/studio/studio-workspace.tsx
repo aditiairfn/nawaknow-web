@@ -189,7 +189,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       } else if (draft.template === "reels") {
         if (reelsRef.current) {
           await renderReelsCanvas(reelsRef.current, draft, palette, {
-            transparent: reelsPreviewTransparent,
+            transparent: reelsPreviewTransparent || Boolean(videoFileUrl),
           });
         }
       }
@@ -198,7 +198,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     return () => {
       cancelled = true;
     };
-  }, [draft, palette, reelsPreviewTransparent]);
+  }, [draft, palette, reelsPreviewTransparent, videoFileUrl]);
 
   const handleSelectArticle = (item: MusicFeedItem) => {
     setSelectedId(item.id);
@@ -1174,7 +1174,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
             {draft.template === "reels" && (
               <div className="mx-auto max-w-[340px]">
                 <div
-                  className="overflow-hidden rounded-lg border border-white/10"
+                  className="relative aspect-[9/16] w-full overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]"
                   style={
                     reelsPreviewTransparent
                       ? {
@@ -1186,9 +1186,23 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       : undefined
                   }
                 >
+                  {videoFileUrl && !reelsPreviewTransparent && (
+                    <video
+                      key={videoFileUrl}
+                      src={videoFileUrl}
+                      controls
+                      playsInline
+                      loop
+                      className="h-full w-full object-cover"
+                    />
+                  )}
                   <canvas
                     ref={reelsRef}
-                    className="aspect-[9/16] w-full object-contain"
+                    className={
+                      videoFileUrl && !reelsPreviewTransparent
+                        ? "pointer-events-none absolute inset-0 h-full w-full object-contain"
+                        : "h-full w-full object-contain"
+                    }
                   />
                 </div>
               </div>
