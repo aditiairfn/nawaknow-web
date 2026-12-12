@@ -195,7 +195,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     setVideoFileName(file.name);
   };
 
-  const handleDownloadCarouselAll = async () => {
+  const handleDownloadCarouselAll = () => {
     const slug = (draft.coverHeadline || "nawaknow")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
@@ -204,11 +204,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       downloadCanvasPng(slide1Ref.current, `${slug}-slide-1.png`);
     }
     if (slide2Ref.current) {
-      setTimeout(() => {
-        if (slide2Ref.current) {
-          downloadCanvasPng(slide2Ref.current, `${slug}-slide-2.png`);
-        }
-      }, 250);
+      downloadCanvasPng(slide2Ref.current, `${slug}-slide-2.png`);
     }
   };
 

@@ -730,17 +730,54 @@ export async function renderReelsCanvas(
 }
 
 export function downloadCanvasPng(canvas: HTMLCanvasElement, filename: string) {
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
+  const triggerDownload = (href: string, shouldRevoke: boolean) => {
     const a = document.createElement("a");
-    a.href = url;
+    a.href = href;
     a.download = filename;
+    a.style.display = "none";
     document.body.appendChild(a);
     a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, "image/png");
+    setTimeout(() => {
+      a.remove();
+      if (shouldRevoke) {
+        URL.revokeObjectURL(href);
+      }
+    }, 15000);
+  };
+
+  try {
+    const dataUrl = canvas.toDataURL("image/png");
+    const [header, base64] = dataUrl.split(",");
+    if (base64) {
+      const mimeMatch = header.match(/:(.*?);/);
+      const mime = mimeMatch ? mimeMatch[1] : "image/png";
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: mime });
+      const url = URL.createObjectURL(blob);
+      triggerDownload(url, true);
+      return;
+    }
+  } catch (err) {
+    console.warn("[studio] synchronous toDataURL failed, trying toBlob:", err);
+  }
+
+  try {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        alert("Gagal export PNG: canvas kosong atau gambar sumber memblokir akses.");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      triggerDownload(url, true);
+    }, "image/png");
+  } catch (err) {
+    console.error("[studio] downloadCanvasPng failed:", err);
+    alert("Gagal download PNG. Coba upload ulang fotonya langsung dari komputer.");
+  }
 }
 
 export async function exportVideoWithHook(
