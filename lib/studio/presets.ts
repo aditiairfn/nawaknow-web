@@ -138,6 +138,7 @@ export interface StudioDraft {
   releaseLead: string;
   releaseBlurb: string;
   reelsHook: string;
+  videoCredit: string;
   caption: string;
   sourceLabel: string;
 }
@@ -268,6 +269,7 @@ export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
     releaseLead,
     releaseBlurb: DEFAULT_RELEASE_BLURB,
     reelsHook,
+    videoCredit: "",
     caption,
     sourceLabel: item.source,
   };

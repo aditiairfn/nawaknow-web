@@ -1,0 +1,186 @@
+import { NextRequest, NextResponse } from "next/server";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdir, readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+
+const execFileAsync = promisify(execFile);
+
+const VIDEO_DIR = "/tmp/nawa-studio-videos";
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function getBinaryEnv() {
+  const currentPath = process.env.PATH || "";
+  const extraPaths = ["/opt/homebrew/bin", "/usr/local/bin"];
+  const merged = [...extraPaths, currentPath].filter(Boolean).join(":");
+  return { ...process.env, PATH: merged };
+}
+
+function formatUploaderHandle(
+  uploaderId: string,
+  uploader: string,
+  channel: string
+): string {
+  const raw =
+    (uploaderId && uploaderId !== "NA" ? uploaderId : "") ||
+    (uploader && uploader !== "NA" ? uploader : "") ||
+    (channel && channel !== "NA" ? channel : "");
+
+  const cleaned = raw.trim();
+  if (!cleaned) return "";
+  if (cleaned.startsWith("@")) return cleaned;
+  if (!/\s/.test(cleaned)) return `@${cleaned}`;
+  return cleaned;
+}
+
+export async function POST(request: NextRequest) {
+  let body: { url?: string };
+  try {
+    body = (await request.json()) as { url?: string };
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const rawUrl = body.url?.trim() || "";
+  if (!rawUrl) {
+    return NextResponse.json({ error: "Link video wajib diisi." }, { status: 400 });
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return NextResponse.json({ error: "Format link tidak valid." }, { status: 400 });
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return NextResponse.json({ error: "Protokol URL harus http/https." }, { status: 400 });
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const isSupportedHost =
+    host.includes("youtube.com") ||
+    host.includes("youtu.be") ||
+    host.includes("tiktok.com");
+
+  if (!isSupportedHost) {
+    return NextResponse.json(
+      { error: "Saat ini mendukung link YouTube / YouTube Shorts dan TikTok." },
+      { status: 400 }
+    );
+  }
+
+  const id = crypto.randomUUID();
+  await mkdir(VIDEO_DIR, { recursive: true });
+  const outPath = path.join(VIDEO_DIR, `${id}.mp4`);
+
+  try {
+    const { stdout } = await execFileAsync(
+      "yt-dlp",
+      [
+        "--no-playlist",
+        "--no-warnings",
+        "--print",
+        "%(uploader_id)s\t%(uploader)s\t%(channel)s\t%(title)s",
+        "--no-simulate",
+        "-f",
+        "bv*[height<=1920][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
+        "--merge-output-format",
+        "mp4",
+        "-o",
+        outPath,
+        parsed.toString(),
+      ],
+      {
+        env: getBinaryEnv(),
+        timeout: 90000,
+        maxBuffer: 4 * 1024 * 1024,
+      }
+    );
+
+    const lastLine =
+      stdout
+        .trim()
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .pop() || "";
+
+    const [uploaderId = "", uploader = "", channel = "", title = ""] =
+      lastLine.split("\t");
+
+    const uploaderHandle = formatUploaderHandle(uploaderId, uploader, channel);
+
+    const fileInfo = await stat(outPath).catch(() => null);
+    if (!fileInfo || fileInfo.size === 0) {
+      return NextResponse.json(
+        { error: "Video gagal disimpan oleh yt-dlp." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      id,
+      videoUrl: `/api/studio/fetch-video?id=${id}`,
+      uploaderHandle,
+      title: title !== "NA" ? title : "",
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Gagal mengunduh video.";
+    console.error("[studio/fetch-video] yt-dlp error:", message);
+    return NextResponse.json(
+      {
+        error:
+          "Gagal mengambil video. Pastikan yt-dlp tersedia (localhost) dan link video bersifat publik.",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+export async function GET(request: NextRequest) {
+  const id = request.nextUrl.searchParams.get("id")?.trim() || "";
+  if (!UUID_PATTERN.test(id)) {
+    return NextResponse.json({ error: "Invalid video id" }, { status: 400 });
+  }
+
+  const filePath = path.join(VIDEO_DIR, `${id}.mp4`);
+  const fileStat = await stat(filePath).catch(() => null);
+  if (!fileStat) {
+    return NextResponse.json({ error: "Video not found" }, { status: 404 });
+  }
+
+  const totalSize = fileStat.size;
+  const range = request.headers.get("range");
+  const buffer = await readFile(filePath);
+
+  if (range) {
+    const match = range.match(/bytes=(\d+)-(\d*)/);
+    if (match) {
+      const start = Number(match[1]);
+      const end = match[2] ? Math.min(Number(match[2]), totalSize - 1) : totalSize - 1;
+      const chunk = buffer.subarray(start, end + 1);
+      return new NextResponse(chunk, {
+        status: 206,
+        headers: {
+          "Content-Type": "video/mp4",
+          "Content-Range": `bytes ${start}-${end}/${totalSize}`,
+          "Accept-Ranges": "bytes",
+          "Content-Length": String(chunk.length),
+          "Cache-Control": "private, max-age=3600",
+        },
+      });
+    }
+  }
+
+  return new NextResponse(buffer, {
+    status: 200,
+    headers: {
+      "Content-Type": "video/mp4",
+      "Accept-Ranges": "bytes",
+      "Content-Length": String(totalSize),
+      "Cache-Control": "private, max-age=3600",
+    },
+  });
+}

@@ -685,6 +685,34 @@ export function drawReelsHookOverlay(
   ctx.restore();
 }
 
+export function drawReelsWatermark(
+  ctx: CanvasRenderingContext2D,
+  creditText: string
+) {
+  const clean = creditText.trim();
+  if (!clean) return;
+
+  ctx.save();
+  ctx.font = `500 28px "NawaSwitzer", system-ui, sans-serif`;
+  const textW = ctx.measureText(clean).width;
+  const padX = 20;
+  const boxH = 48;
+  const boxW = Math.min(REELS_WIDTH - 128, textW + padX * 2);
+  const x = 64;
+  const y = 104;
+
+  ctx.fillStyle = "rgba(12, 15, 10, 0.58)";
+  ctx.beginPath();
+  ctx.roundRect(x, y, boxW, boxH, 999);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(247, 255, 247, 0.92)";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(clean, x + padX, y + boxH / 2 + 1, boxW - padX * 2);
+  ctx.restore();
+}
+
 export async function renderReelsCanvas(
   canvas: HTMLCanvasElement,
   draft: StudioDraft,
@@ -727,6 +755,7 @@ export async function renderReelsCanvas(
   }
 
   drawReelsHookOverlay(ctx, draft, palette, reelsTemplate);
+  drawReelsWatermark(ctx, draft.videoCredit);
 }
 
 export function downloadCanvasPng(canvas: HTMLCanvasElement, filename: string) {
@@ -883,6 +912,7 @@ export async function exportVideoWithHook(
       if (video.currentTime <= hookSeconds) {
         drawReelsHookOverlay(ctx, draft, palette, reelsTemplate);
       }
+      drawReelsWatermark(ctx, draft.videoCredit);
 
       onProgress?.(Math.min(99, Math.round((video.currentTime / duration) * 100)));
       requestAnimationFrame(drawFrame);

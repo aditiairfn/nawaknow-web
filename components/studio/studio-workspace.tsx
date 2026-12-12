@@ -10,6 +10,8 @@ import {
   Film,
   ImagePlus,
   Layers,
+  Link2,
+  Loader2,
   Palette,
   Search,
   Sparkles,
@@ -93,6 +95,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
           releaseBlurb:
             "Rilis mingguan dari nawaknow adalah inisiatif yang bertujuan untuk memperkenalkan dan mempromosikan lagu-lagu baru setiap minggu.",
           reelsHook: "AKHIRNYA RILIS JUGA MINGGU INI",
+          videoCredit: "",
           caption: "#Nawaknow #MusikIndonesia",
           sourceLabel: "Redaksi Nawaknow",
         }
@@ -107,6 +110,9 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const [reelsPreviewTransparent, setReelsPreviewTransparent] = useState(false);
   const [videoFileUrl, setVideoFileUrl] = useState<string>("");
   const [videoFileName, setVideoFileName] = useState<string>("");
+  const [videoSourceUrl, setVideoSourceUrl] = useState<string>("");
+  const [fetchingVideo, setFetchingVideo] = useState(false);
+  const [videoFetchError, setVideoFetchError] = useState<string>("");
   const [hookSeconds, setHookSeconds] = useState<number>(3);
   const [renderProgress, setRenderProgress] = useState<number | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
@@ -189,10 +195,48 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (videoFileUrl) URL.revokeObjectURL(videoFileUrl);
+    if (videoFileUrl.startsWith("blob:")) URL.revokeObjectURL(videoFileUrl);
     const url = URL.createObjectURL(file);
     setVideoFileUrl(url);
     setVideoFileName(file.name);
+    setVideoFetchError("");
+  };
+
+  const handleFetchVideoByUrl = async () => {
+    const trimmed = videoSourceUrl.trim();
+    if (!trimmed) return;
+    setFetchingVideo(true);
+    setVideoFetchError("");
+    try {
+      const res = await fetch("/api/studio/fetch-video", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: trimmed }),
+      });
+      const data = (await res.json()) as {
+        videoUrl?: string;
+        uploaderHandle?: string;
+        title?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.videoUrl) {
+        setVideoFetchError(data.error || "Gagal download video dari link.");
+        return;
+      }
+      if (videoFileUrl.startsWith("blob:")) URL.revokeObjectURL(videoFileUrl);
+      setVideoFileUrl(data.videoUrl);
+      setVideoFileName(data.title || "Video siap diedit");
+      if (data.uploaderHandle) {
+        setDraft((prev) => ({
+          ...prev,
+          videoCredit: `Video: ${data.uploaderHandle}`,
+        }));
+      }
+    } catch {
+      setVideoFetchError("Gagal menghubungi server studio.");
+    } finally {
+      setFetchingVideo(false);
+    }
   };
 
   const handleDownloadCarouselAll = () => {
@@ -706,11 +750,26 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                   />
                 </div>
 
-                <div className="rounded-lg border border-white/10 bg-[#0C0F0A] p-3">
-                  <div className="mb-2 flex items-center justify-between">
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Watermark Credit Uploader (Otomatis terisi dari link)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.videoCredit}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, videoCredit: e.target.value }))
+                    }
+                    placeholder="Contoh: Video: @username"
+                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-2.5 rounded-lg border border-white/10 bg-[#0C0F0A] p-3">
+                  <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-xs font-medium text-white">
                       <Film className="h-3.5 w-3.5 text-[#B9F005]" />
-                      Upload Klip Video YouTube (Opsional)
+                      Sumber Video (Link YT Shorts / TikTok)
                     </span>
                     <select
                       value={hookSeconds}
@@ -722,12 +781,54 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       <option value={999}>Sepanjang video</option>
                     </select>
                   </div>
-                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-white/20 py-2.5 text-xs text-white/75 hover:border-[#B9F005]">
+
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Link2 className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-white/40" />
+                      <input
+                        type="url"
+                        value={videoSourceUrl}
+                        onChange={(e) => setVideoSourceUrl(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void handleFetchVideoByUrl();
+                          }
+                        }}
+                        placeholder="Tempel link YT Shorts atau TikTok..."
+                        className="w-full rounded-md border border-white/15 bg-[#141711] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={fetchingVideo || !videoSourceUrl.trim()}
+                      onClick={() => void handleFetchVideoByUrl()}
+                      className="h-8 shrink-0 bg-[#B9F005] px-3 text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90 disabled:opacity-50"
+                    >
+                      {fetchingVideo ? (
+                        <>
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                          Ambil...
+                        </>
+                      ) : (
+                        "Ambil Video"
+                      )}
+                    </Button>
+                  </div>
+
+                  {videoFetchError && (
+                    <p className="text-[11px] text-[#FF8E72]">
+                      {videoFetchError}
+                    </p>
+                  )}
+
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-white/20 py-2 text-xs text-white/75 hover:border-[#B9F005]">
                     <Upload className="h-3.5 w-3.5" />
-                    <span>
+                    <span className="truncate px-2">
                       {videoFileName
                         ? `Terpilih: ${videoFileName}`
-                        : "Pilih file .mp4 / .mov / .webm"}
+                        : "Atau pilih file .mp4 / .mov / .webm manual"}
                     </span>
                     <input
                       type="file"
