@@ -207,8 +207,13 @@ async function parseRssItems(xml: string, source: FeedSource): Promise<MusicFeed
 
   await Promise.all(
     items.map(async (item) => {
-      if (!item.imageUrl) {
-        item.imageUrl = await fetchOgImage(item.url);
+      const looksTiny =
+        item.imageUrl &&
+        (/-[1-4]\d{2}x[1-4]\d{2}\.(?:jpe?g|png|webp)/i.test(item.imageUrl) ||
+          /[?&](?:w|width)=[1-4]\d{2}\b/i.test(item.imageUrl));
+      if (!item.imageUrl || looksTiny) {
+        const og = await fetchOgImage(item.url);
+        if (og) item.imageUrl = og;
       }
     })
   );
@@ -442,7 +447,10 @@ function extractYouTubeId(url: string): string | null {
 
 function normalizeDriveThumbnail(url: string): string {
   if (url.includes("drive.google.com/thumbnail")) {
-    return url.replace(/sz=w\d+/i, "sz=w720");
+    if (/sz=w\d+/i.test(url)) {
+      return url.replace(/sz=w\d+/i, "sz=w1600");
+    }
+    return `${url}${url.includes("?") ? "&" : "?"}sz=w1600`;
   }
   return url;
 }
@@ -458,6 +466,13 @@ async function resolveMediaThumbnail(
 
   const ytId = extractYouTubeId(mediaUrl);
   if (ytId) {
+    const maxRes = `https://i.ytimg.com/vi/${ytId}/maxresdefault.jpg`;
+    try {
+      const head = await fetch(maxRes, { method: "HEAD", next: { revalidate: 86400 } });
+      if (head.ok) return maxRes;
+    } catch {
+      // fallback to hqdefault
+    }
     return `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
   }
 

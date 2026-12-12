@@ -113,6 +113,8 @@ function drawCoverImage(
   const sy = Math.max(0, Math.min(maxSy, maxSy * focalY));
 
   ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.beginPath();
   ctx.rect(dx, dy, dw, dh);
   ctx.clip();
