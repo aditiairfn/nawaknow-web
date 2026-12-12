@@ -149,9 +149,18 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
 
   const [reelsPreviewTransparent, setReelsPreviewTransparent] = useState(false);
   const [showSafeZone, setShowSafeZone] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"pending" | "all" | "done">("pending");
+  const [doneIds, setDoneIds] = useState<string[]>([]);
+  const [aiApiKey, setAiApiKey] = useState<string>("");
+  const [showAiKeyInput, setShowAiKeyInput] = useState(false);
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiError, setAiError] = useState<string>("");
+  const [aiHookOptions, setAiHookOptions] = useState<string[]>([]);
   const [videoFileUrl, setVideoFileUrl] = useState<string>("");
   const [videoFileName, setVideoFileName] = useState<string>("");
   const [videoSourceUrl, setVideoSourceUrl] = useState<string>("");
+  const [videoStartTime, setVideoStartTime] = useState<string>("");
+  const [videoEndTime, setVideoEndTime] = useState<string>("");
   const [fetchingVideo, setFetchingVideo] = useState(false);
   const [videoFetchError, setVideoFetchError] = useState<string>("");
   const [shortsQuery, setShortsQuery] = useState<string>("konser musik indonesia pecah");
@@ -168,9 +177,32 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const releaseRef = useRef<HTMLCanvasElement | null>(null);
   const reelsRef = useRef<HTMLCanvasElement | null>(null);
 
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const savedDone = localStorage.getItem("nawa-studio-done-ids");
+        if (savedDone) {
+          const parsed = JSON.parse(savedDone) as unknown;
+          if (Array.isArray(parsed)) {
+            setDoneIds(parsed.filter((v): v is string => typeof v === "string"));
+          }
+        }
+        const savedKey = localStorage.getItem("nawa-studio-ai-key");
+        if (savedKey) setAiApiKey(savedKey);
+      } catch {
+        // ignore storage errors
+      }
+    });
+  }, []);
+
+  const doneSet = useMemo(() => new Set(doneIds), [doneIds]);
+
   const filteredArticles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return feedArticles.filter((a) => {
+      const isDone = doneSet.has(a.id);
+      if (statusFilter === "pending" && isDone) return false;
+      if (statusFilter === "done" && !isDone) return false;
       const catMatch =
         categoryFilter === "All" ||
         a.category.toLowerCase() === categoryFilter.toLowerCase();
@@ -178,7 +210,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       if (!q) return true;
       return `${a.title} ${a.source} ${a.category}`.toLowerCase().includes(q);
     });
-  }, [feedArticles, searchQuery, categoryFilter]);
+  }, [feedArticles, searchQuery, categoryFilter, statusFilter, doneSet]);
 
   // Re-render active canvases whenever draft, palette, or mode changes
   useEffect(() => {
@@ -259,7 +291,11 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       const res = await fetch("/api/studio/fetch-video", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: trimmed }),
+        body: JSON.stringify({
+          url: trimmed,
+          ...(videoStartTime.trim() ? { startTime: videoStartTime.trim() } : {}),
+          ...(videoEndTime.trim() ? { endTime: videoEndTime.trim() } : {}),
+        }),
       });
       const data = (await res.json()) as {
         videoUrl?: string;
@@ -325,6 +361,85 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     }
   };
 
+  const markArticleDone = (id: string) => {
+    if (!id) return;
+    setDoneIds((prev) => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev, id];
+      try {
+        localStorage.setItem("nawa-studio-done-ids", JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const toggleArticleDone = (id: string) => {
+    if (!id) return;
+    setDoneIds((prev) => {
+      const next = prev.includes(id)
+        ? prev.filter((item) => item !== id)
+        : [...prev, id];
+      try {
+        localStorage.setItem("nawa-studio-done-ids", JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleGenerateAiCopy = async () => {
+    const activeArticle = feedArticles.find((a) => a.id === selectedId);
+    setGeneratingAi(true);
+    setAiError("");
+    try {
+      const res = await fetch("/api/studio/ai-copy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: activeArticle?.title || draft.coverHeadline,
+          excerpt: activeArticle?.excerpt || draft.bottomText,
+          body: activeArticle?.body || [draft.bulletsText, draft.bottomText],
+          category: draft.category,
+          source: draft.sourceLabel,
+          ...(aiApiKey.trim() ? { apiKey: aiApiKey.trim() } : {}),
+        }),
+      });
+      const data = (await res.json()) as {
+        coverHeadline?: string;
+        bulletsText?: string;
+        bottomText?: string;
+        releaseLead?: string;
+        reelsHooks?: string[];
+        caption?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setAiError(data.error || "Gagal generate copy AI.");
+        if (res.status === 400) setShowAiKeyInput(true);
+        return;
+      }
+      if (data.reelsHooks && data.reelsHooks.length > 0) {
+        setAiHookOptions(data.reelsHooks);
+      }
+      setDraft((prev) => ({
+        ...prev,
+        ...(data.coverHeadline ? { coverHeadline: data.coverHeadline } : {}),
+        ...(data.bulletsText ? { bulletsText: data.bulletsText } : {}),
+        ...(data.bottomText ? { bottomText: data.bottomText } : {}),
+        ...(data.releaseLead ? { releaseLead: data.releaseLead } : {}),
+        ...(data.reelsHooks?.[0] ? { reelsHook: data.reelsHooks[0] } : {}),
+        ...(data.caption ? { caption: data.caption } : {}),
+      }));
+    } catch {
+      setAiError("Gagal menghubungi server AI Studio.");
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
+
   const handleDownloadCarouselAll = () => {
     const slug = (draft.coverHeadline || "nawaknow")
       .toLowerCase()
@@ -336,6 +451,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     if (slide2Ref.current) {
       downloadCanvasPng(slide2Ref.current, `${slug}-slide-2.png`);
     }
+    markArticleDone(selectedId);
   };
 
   const handleDownloadReelsTransparentPng = async () => {
@@ -346,6 +462,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       .replace(/[^a-z0-9]+/g, "-")
       .slice(0, 36);
     downloadCanvasPng(offscreen, `${slug}-hook-overlay.png`);
+    markArticleDone(selectedId);
   };
 
   const handleRefreshFeed = async () => {
@@ -424,6 +541,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
           a.click();
           a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 2000);
+          markArticleDone(selectedId);
           return;
         }
       }
@@ -444,6 +562,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
+      markArticleDone(selectedId);
     } catch (err) {
       console.error("[studio] video export failed:", err);
       alert("Gagal render video. Pastikan format video didukung browser (MP4/WebM).");
@@ -560,6 +679,34 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
               </div>
             </div>
 
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1 rounded-md border border-white/10 bg-[#0C0F0A] p-0.5">
+                {(
+                  [
+                    { id: "pending", label: "Belum Dibuat" },
+                    { id: "all", label: "Semua" },
+                    { id: "done", label: "Done" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={`rounded px-2 py-0.5 text-[10px] font-medium transition ${
+                      statusFilter === tab.id
+                        ? "bg-[#B9F005] text-[#0C0F0A]"
+                        : "text-white/60 hover:text-white"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[10px] text-white/45">
+                {doneIds.length} selesai
+              </span>
+            </div>
+
             <div className="relative mb-3">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-white/40" />
               <input
@@ -574,43 +721,65 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
             <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
               {filteredArticles.map((item) => {
                 const isSelected = item.id === selectedId;
+                const isDone = doneSet.has(item.id);
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    onClick={() => handleSelectArticle(item)}
-                    className={`flex w-full items-start gap-2.5 rounded-lg border p-2 text-left transition ${
+                    className={`flex w-full items-start gap-2 rounded-lg border p-2 transition ${
                       isSelected
                         ? "border-[#B9F005]/70 bg-[#B9F005]/10"
                         : "border-white/5 bg-[#0C0F0A]/60 hover:border-white/20"
                     }`}
                   >
-                    {item.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={item.imageUrl}
-                        alt=""
-                        className="h-11 w-14 shrink-0 rounded object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded bg-white/5 text-[10px] text-white/30">
-                        No Img
+                    <button
+                      type="button"
+                      onClick={() => handleSelectArticle(item)}
+                      className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                    >
+                      {item.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.imageUrl}
+                          alt=""
+                          className="h-11 w-14 shrink-0 rounded object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded bg-white/5 text-[10px] text-white/30">
+                          No Img
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/80">
+                            {item.category}
+                          </span>
+                          {isDone && (
+                            <span className="rounded bg-[#B9F005]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#B9F005]">
+                              Done
+                            </span>
+                          )}
+                          <span className="truncate text-[10px] text-white/45">
+                            {item.source}
+                          </span>
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-xs font-medium leading-snug text-white">
+                          {item.title}
+                        </p>
                       </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/80">
-                          {item.category}
-                        </span>
-                        <span className="truncate text-[10px] text-white/45">
-                          {item.source}
-                        </span>
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-xs font-medium leading-snug text-white">
-                        {item.title}
-                      </p>
-                    </div>
-                  </button>
+                    </button>
+                    <button
+                      type="button"
+                      title={isDone ? "Tandai belum dibuat" : "Tandai Done"}
+                      onClick={() => toggleArticleDone(item.id)}
+                      className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded border transition ${
+                        isDone
+                          ? "border-[#B9F005] bg-[#B9F005] text-[#0C0F0A]"
+                          : "border-white/15 text-white/40 hover:border-white/40 hover:text-white"
+                      }`}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -721,10 +890,66 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
 
           {/* 3. Content & Media Upload */}
           <div className="space-y-3 rounded-xl border border-white/10 bg-[#141711] p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#B9F005]">
-              <Layers className="h-3.5 w-3.5" />
-              3. Konten & Foto
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#B9F005]">
+                <Layers className="h-3.5 w-3.5" />
+                3. Konten & Foto
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowAiKeyInput((v) => !v)}
+                  className="rounded border border-white/15 px-2 py-1 text-[10px] font-medium text-white/70 transition hover:border-white/35 hover:text-white"
+                >
+                  {aiApiKey.trim() ? "AI Key ✓" : "AI Key"}
+                </button>
+                <button
+                  type="button"
+                  disabled={generatingAi}
+                  onClick={() => void handleGenerateAiCopy()}
+                  className="inline-flex items-center gap-1 rounded bg-[#B9F005] px-2.5 py-1 text-[11px] font-bold text-[#0C0F0A] transition hover:bg-[#B9F005]/90 disabled:opacity-50"
+                >
+                  {generatingAi ? (
+                    <>
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Generating...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-3 w-3" />
+                      AI Rewrite Hook & Copy
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
+
+            {showAiKeyInput && (
+              <div className="rounded-lg border border-white/10 bg-[#0C0F0A] p-2.5">
+                <label className="mb-1 block text-[10px] text-white/60">
+                  API Key (Gemini AIza... / Groq gsk_... / Clario) — disimpan di browser
+                </label>
+                <input
+                  type="password"
+                  value={aiApiKey}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAiApiKey(val);
+                    try {
+                      localStorage.setItem("nawa-studio-ai-key", val);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  placeholder="Tempel API key di sini (opsional jika sudah di .env.local)"
+                  className="w-full rounded border border-white/15 bg-[#141711] px-2.5 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                />
+              </div>
+            )}
+
+            {aiError && (
+              <p className="text-[11px] text-[#FF8E72]">{aiError}</p>
+            )}
 
             {/* Image Uploaders */}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1012,6 +1237,26 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                     }
                     className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs font-bold uppercase text-white focus:border-[#B9F005] focus:outline-none"
                   />
+                  {aiHookOptions.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {aiHookOptions.map((hook, idx) => (
+                        <button
+                          key={`ai-hook-${idx}`}
+                          type="button"
+                          onClick={() =>
+                            setDraft((p) => ({ ...p, reelsHook: hook }))
+                          }
+                          className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase transition ${
+                            draft.reelsHook === hook
+                              ? "border-[#B9F005] bg-[#B9F005]/15 text-[#B9F005]"
+                              : "border-white/10 bg-[#0C0F0A] text-white/70 hover:border-white/30 hover:text-white"
+                          }`}
+                        >
+                          {hook}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -1088,7 +1333,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                             void handleFetchVideoByUrl();
                           }
                         }}
-                        placeholder="Tempel link YT Shorts atau TikTok..."
+                        placeholder="Tempel link YT Shorts, MV, atau TikTok..."
                         className="w-full rounded-md border border-white/15 bg-[#141711] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
@@ -1108,6 +1353,33 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                         "Ambil Video"
                       )}
                     </Button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="mb-1 block text-[10px] text-white/50">
+                        Potong Mulai (Opsional, misal 00:30)
+                      </label>
+                      <input
+                        type="text"
+                        value={videoStartTime}
+                        onChange={(e) => setVideoStartTime(e.target.value)}
+                        placeholder="00:30"
+                        className="w-full rounded-md border border-white/10 bg-[#141711] px-2.5 py-1 text-xs text-white placeholder:text-white/30 focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10px] text-white/50">
+                        Potong Selesai (Opsional, misal 01:00)
+                      </label>
+                      <input
+                        type="text"
+                        value={videoEndTime}
+                        onChange={(e) => setVideoEndTime(e.target.value)}
+                        placeholder="01:00"
+                        className="w-full rounded-md border border-white/10 bg-[#141711] px-2.5 py-1 text-xs text-white placeholder:text-white/30 focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
                   </div>
 
                   {videoFetchError && (
@@ -1301,10 +1573,12 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 {draft.template === "release" && (
                   <Button
                     size="sm"
-                    onClick={() =>
-                      releaseRef.current &&
-                      downloadCanvasPng(releaseRef.current, "nawaknow-release.png")
-                    }
+                    onClick={() => {
+                      if (releaseRef.current) {
+                        downloadCanvasPng(releaseRef.current, "nawaknow-release.png");
+                        markArticleDone(selectedId);
+                      }
+                    }}
                     className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
                   >
                     <Download className="mr-1.5 h-3.5 w-3.5" />

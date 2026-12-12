@@ -43,10 +43,28 @@ function formatUploaderHandle(
   return cleaned;
 }
 
+function parseTimestampSeconds(raw?: string): number | null {
+  const cleaned = (raw || "").trim();
+  if (!cleaned) return null;
+  if (/^\d+(\.\d+)?$/.test(cleaned)) {
+    const val = Number(cleaned);
+    return Number.isFinite(val) && val >= 0 ? val : null;
+  }
+  const parts = cleaned.split(":").map((p) => Number(p));
+  if (parts.some((p) => Number.isNaN(p) || p < 0)) return null;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return null;
+}
+
 export async function POST(request: NextRequest) {
-  let body: { url?: string };
+  let body: { url?: string; startTime?: string; endTime?: string };
   try {
-    body = (await request.json()) as { url?: string };
+    body = (await request.json()) as {
+      url?: string;
+      startTime?: string;
+      endTime?: string;
+    };
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
@@ -54,6 +72,24 @@ export async function POST(request: NextRequest) {
   const rawUrl = body.url?.trim() || "";
   if (!rawUrl) {
     return NextResponse.json({ error: "Link video wajib diisi." }, { status: 400 });
+  }
+
+  const startSec = parseTimestampSeconds(body.startTime);
+  const endSec = parseTimestampSeconds(body.endTime);
+  if (
+    (body.startTime?.trim() && startSec === null) ||
+    (body.endTime?.trim() && endSec === null)
+  ) {
+    return NextResponse.json(
+      { error: "Format waktu potong harus detik atau MM:SS (contoh 01:15)." },
+      { status: 400 }
+    );
+  }
+  if (startSec !== null && endSec !== null && endSec <= startSec) {
+    return NextResponse.json(
+      { error: "Waktu selesai harus lebih besar dari waktu mulai." },
+      { status: 400 }
+    );
   }
 
   let parsed: URL;
@@ -86,28 +122,35 @@ export async function POST(request: NextRequest) {
 
   try {
     const ytDlpBin = await resolveYtDlpBinary();
-    const { stdout } = await execFileAsync(
-      ytDlpBin,
-      [
-        "--no-playlist",
-        "--no-warnings",
-        "--print",
-        "%(uploader_id)s\t%(uploader)s\t%(channel)s\t%(title)s",
-        "--no-simulate",
-        "-f",
-        "bv*[height<=1920][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
-        "--merge-output-format",
-        "mp4",
-        "-o",
-        outPath,
-        parsed.toString(),
-      ],
-      {
-        env: getBinaryEnv(),
-        timeout: 90000,
-        maxBuffer: 4 * 1024 * 1024,
-      }
-    );
+    const ytDlpArgs = [
+      "--no-playlist",
+      "--no-warnings",
+      "--print",
+      "%(uploader_id)s\t%(uploader)s\t%(channel)s\t%(title)s",
+      "--no-simulate",
+      "-f",
+      "bv*[height<=1920][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
+      "--merge-output-format",
+      "mp4",
+    ];
+
+    if (startSec !== null || endSec !== null) {
+      const rangeStart = startSec ?? 0;
+      const rangeEnd = endSec !== null ? String(endSec) : "inf";
+      ytDlpArgs.push(
+        "--download-sections",
+        `*${rangeStart}-${rangeEnd}`,
+        "--force-keyframes-at-cuts"
+      );
+    }
+
+    ytDlpArgs.push("-o", outPath, parsed.toString());
+
+    const { stdout } = await execFileAsync(ytDlpBin, ytDlpArgs, {
+      env: getBinaryEnv(),
+      timeout: 90000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
 
     const lastLine =
       stdout

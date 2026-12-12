@@ -32,10 +32,34 @@ function onOpen() {
     .addItem("Terbitkan Draft (Status = PUBLISH)", "publishApprovedDrafts")
     .addSeparator()
     .addItem("Sinkronkan Email PR Sekarang", "syncPressReleasesFromGmail")
+    .addItem("Pasang Trigger Otomatis (Tiap 3 Jam)", "setupAutoSyncTriggers")
     .addItem("Bersihkan Berita Pendek (< 900 Karakter)", "cleanShortDrafts")
     .addItem("Bersihkan Berita Duplikat (Topik Sama)", "cleanDuplicateDrafts")
     .addItem("Siapkan Tab Iklan (Ads)", "setupAdsSheet_")
     .addToUi();
+}
+
+function setupAutoSyncTriggers() {
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach((t) => {
+    const fn = t.getHandlerFunction();
+    if (fn === "syncPressReleasesFromGmail" || fn === "syncLocalRssToDrafts") {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger("syncPressReleasesFromGmail")
+    .timeBased()
+    .everyHours(3)
+    .create();
+  ScriptApp.newTrigger("syncLocalRssToDrafts")
+    .timeBased()
+    .everyHours(3)
+    .create();
+  try {
+    SpreadsheetApp.getUi().alert(
+      "Trigger otomatis aktif! Email PR dan RSS akan di-sync otomatis setiap 3 jam."
+    );
+  } catch (e) {}
 }
 
 function onEdit(e) {
