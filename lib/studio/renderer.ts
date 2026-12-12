@@ -611,9 +611,9 @@ export async function renderReleaseSlide(
     74,
     footerY - 38,
     IG_WIDTH - 140,
-    40,
-    50,
-    7
+    34,
+    43,
+    8
   );
 }
 
