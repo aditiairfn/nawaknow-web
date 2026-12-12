@@ -150,6 +150,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const [searchingShorts, setSearchingShorts] = useState(false);
   const [shortsSearchError, setShortsSearchError] = useState<string>("");
   const [hookSeconds, setHookSeconds] = useState<number>(3);
+  const [previewShowHook, setPreviewShowHook] = useState<boolean>(true);
   const [renderProgress, setRenderProgress] = useState<number | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
 
@@ -190,6 +191,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         if (reelsRef.current) {
           await renderReelsCanvas(reelsRef.current, draft, palette, {
             transparent: reelsPreviewTransparent || Boolean(videoFileUrl),
+            showHook: reelsPreviewTransparent || !videoFileUrl ? true : previewShowHook,
           });
         }
       }
@@ -198,7 +200,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     return () => {
       cancelled = true;
     };
-  }, [draft, palette, reelsPreviewTransparent, videoFileUrl]);
+  }, [draft, palette, reelsPreviewTransparent, videoFileUrl, previewShowHook]);
 
   const handleSelectArticle = (item: MusicFeedItem) => {
     setSelectedId(item.id);
@@ -848,7 +850,10 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                     </span>
                     <select
                       value={hookSeconds}
-                      onChange={(e) => setHookSeconds(Number(e.target.value))}
+                      onChange={(e) => {
+                        setHookSeconds(Number(e.target.value));
+                        setPreviewShowHook(true);
+                      }}
                       className="rounded border border-white/15 bg-[#141711] px-2 py-0.5 text-[11px] text-white"
                     >
                       <option value={3}>Tampil 3 detik pertama</option>
@@ -922,7 +927,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       Cari Video Viral Shorts (YouTube)
                     </span>
                     <span className="text-[10px] text-white/45">
-                      Urut views tertinggi
+                      30 hari terakhir • Urut views
                     </span>
                   </div>
 
@@ -1193,6 +1198,17 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       controls
                       playsInline
                       loop
+                      onLoadedMetadata={() => setPreviewShowHook(true)}
+                      onTimeUpdate={(e) => {
+                        const shouldShow = e.currentTarget.currentTime <= hookSeconds;
+                        setPreviewShowHook((prev) =>
+                          prev === shouldShow ? prev : shouldShow
+                        );
+                      }}
+                      onSeeked={(e) => {
+                        setPreviewShowHook(e.currentTarget.currentTime <= hookSeconds);
+                      }}
+                      onEnded={() => setPreviewShowHook(true)}
                       className="h-full w-full object-cover"
                     />
                   )}

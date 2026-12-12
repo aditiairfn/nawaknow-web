@@ -717,7 +717,7 @@ export async function renderReelsCanvas(
   canvas: HTMLCanvasElement,
   draft: StudioDraft,
   palette: PalettePreset,
-  options: { transparent?: boolean } = {}
+  options: { transparent?: boolean; showHook?: boolean } = {}
 ) {
   canvas.width = REELS_WIDTH;
   canvas.height = REELS_HEIGHT;
@@ -754,7 +754,9 @@ export async function renderReelsCanvas(
     }
   }
 
-  drawReelsHookOverlay(ctx, draft, palette, reelsTemplate);
+  if (options.showHook !== false) {
+    drawReelsHookOverlay(ctx, draft, palette, reelsTemplate);
+  }
   drawReelsWatermark(ctx, draft.videoCredit);
 }
 
