@@ -5,7 +5,7 @@ const SUBSCRIBERS_SHEET_NAME = "Subscribers";
 const ADS_SHEET_NAME = "Ads";
 const COVER_FOLDER_NAME = "Nawaknow Public Press Covers";
 const GMAIL_QUERY =
-  'in:anywhere -in:trash (subject:"Nowuknow_" OR subject:"Press Release" OR subject:"Siaran Pers" OR subject:"Rilis" OR subject:"Media Partner") newer_than:30d';
+  'in:anywhere -in:trash -in:spam -from:me (subject:("Nowuknow_" OR "Press Release" OR "Siaran Pers" OR "Rilis" OR "Media Partner" OR "Press Kit" OR "Lagu Baru" OR "New Single" OR "New Release" OR "Music Video" OR "Single" OR "Album" OR "Konser" OR "Showcase" OR "Festival" OR "Gigs" OR "Tour") OR "Press Kit" OR "Press Release" OR "Siaran Pers") newer_than:30d';
 
 const RSS_FEEDS = [
   // Media Musik & Kultur Indonesia
@@ -406,7 +406,9 @@ function syncPressReleasesFromGmail() {
         : []
     );
 
-    GmailApp.search(GMAIL_QUERY, 0, 20).forEach((thread) => {
+    let addedCount = 0;
+    const threads = GmailApp.search(GMAIL_QUERY, 0, 30);
+    threads.forEach((thread) => {
       const msg = thread.getMessages()[0];
       const msgId = msg.getId();
       const subject = msg.getSubject() || "Press Release";
@@ -434,7 +436,12 @@ function syncPressReleasesFromGmail() {
         fullBody,
         resolveCoverImage(msg, msgId, driveAssets),
       ]);
+      addedCount++;
     });
+    Logger.log("syncPressReleasesFromGmail: " + threads.length + " thread cocok, +" + addedCount + " baris baru.");
+    try {
+      SpreadsheetApp.getUi().alert("Sinkronkan Email PR selesai: " + threads.length + " email cocok, +" + addedCount + " masuk ke WebFeed.");
+    } catch (e) {}
   } finally {
     lock.releaseLock();
   }
