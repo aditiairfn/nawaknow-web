@@ -12,9 +12,18 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 function getBinaryEnv() {
   const currentPath = process.env.PATH || "";
-  const extraPaths = ["/opt/homebrew/bin", "/usr/local/bin"];
+  const nodeBin = path.dirname(process.execPath);
+  const extraPaths = [nodeBin, "/opt/homebrew/bin", "/usr/local/bin"];
   const merged = [...extraPaths, currentPath].filter(Boolean).join(":");
   return { ...process.env, PATH: merged };
+}
+
+async function resolveYtDlpBinary(): Promise<string> {
+  for (const candidate of ["/opt/homebrew/bin/yt-dlp", "/usr/local/bin/yt-dlp"]) {
+    const exists = await stat(candidate).catch(() => null);
+    if (exists) return candidate;
+  }
+  return "yt-dlp";
 }
 
 function formatUploaderHandle(
@@ -76,8 +85,9 @@ export async function POST(request: NextRequest) {
   const outPath = path.join(VIDEO_DIR, `${id}.mp4`);
 
   try {
+    const ytDlpBin = await resolveYtDlpBinary();
     const { stdout } = await execFileAsync(
-      "yt-dlp",
+      ytDlpBin,
       [
         "--no-playlist",
         "--no-warnings",
@@ -126,13 +136,25 @@ export async function POST(request: NextRequest) {
       title: title !== "NA" ? title : "",
     });
   } catch (err) {
+    const stderrText =
+      typeof err === "object" && err !== null && "stderr" in err
+        ? String((err as { stderr?: string }).stderr || "")
+        : "";
     const message =
       err instanceof Error ? err.message : "Gagal mengunduh video.";
-    console.error("[studio/fetch-video] yt-dlp error:", message);
+    const errorLine =
+      stderrText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .reverse()
+        .find((l) => l.startsWith("ERROR:")) ||
+      stderrText.trim().split(/\r?\n/).pop() ||
+      message;
+    console.error("[studio/fetch-video] yt-dlp error:", message, stderrText);
     return NextResponse.json(
       {
-        error:
-          "Gagal mengambil video. Pastikan yt-dlp tersedia (localhost) dan link video bersifat publik.",
+        error: `Gagal mengambil video: ${errorLine.slice(0, 220)}`,
       },
       { status: 500 }
     );
