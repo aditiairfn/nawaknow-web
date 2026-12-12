@@ -226,12 +226,20 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       if (videoFileUrl.startsWith("blob:")) URL.revokeObjectURL(videoFileUrl);
       setVideoFileUrl(data.videoUrl);
       setVideoFileName(data.title || "Video siap diedit");
-      if (data.uploaderHandle) {
-        setDraft((prev) => ({
-          ...prev,
-          videoCredit: `Video: ${data.uploaderHandle}`,
-        }));
-      }
+      const formattedHook = (data.title || "")
+        .replace(/#\S+/g, "")
+        .replace(/[“”"']/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toUpperCase()
+        .slice(0, 72);
+      setDraft((prev) => ({
+        ...prev,
+        ...(formattedHook ? { reelsHook: formattedHook } : {}),
+        ...(data.uploaderHandle
+          ? { videoCredit: `Video: ${data.uploaderHandle}` }
+          : {}),
+      }));
     } catch {
       setVideoFetchError("Gagal menghubungi server studio.");
     } finally {
