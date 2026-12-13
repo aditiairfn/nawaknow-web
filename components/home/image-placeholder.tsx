@@ -34,6 +34,7 @@ export function ImagePlaceholder({
   alt,
   priority = false,
 }: ImagePlaceholderProps) {
+  const [useDirectImg, setUseDirectImg] = useState(false);
   const [failed, setFailed] = useState(false);
 
   if (src && !failed) {
@@ -45,18 +46,31 @@ export function ImagePlaceholder({
           className
         )}
       >
-        <Image
-          src={src}
-          alt={alt || "Nawaknow Media"}
-          fill
-          priority={priority}
-          fetchPriority={priority ? "high" : undefined}
-          sizes={sizeHints[aspectRatio]}
-          quality={85}
-          onError={() => setFailed(true)}
-          style={{ imageOrientation: "from-image" }}
-          className="object-cover object-[center_25%] transition-transform duration-300 group-hover:scale-[1.02]"
-        />
+        {useDirectImg ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={src}
+            alt={alt || "Nawaknow Media"}
+            loading={priority ? "eager" : "lazy"}
+            referrerPolicy="no-referrer"
+            onError={() => setFailed(true)}
+            style={{ imageOrientation: "from-image" }}
+            className="h-full w-full object-cover object-[center_25%] transition-transform duration-300 group-hover:scale-[1.02]"
+          />
+        ) : (
+          <Image
+            src={src}
+            alt={alt || "Nawaknow Media"}
+            fill
+            priority={priority}
+            fetchPriority={priority ? "high" : undefined}
+            sizes={sizeHints[aspectRatio]}
+            quality={85}
+            onError={() => setUseDirectImg(true)}
+            style={{ imageOrientation: "from-image" }}
+            className="object-cover object-[center_25%] transition-transform duration-300 group-hover:scale-[1.02]"
+          />
+        )}
       </div>
     );
   }
