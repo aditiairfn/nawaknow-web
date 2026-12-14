@@ -589,12 +589,28 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         .trim()
         .toUpperCase()
         .slice(0, 72);
+      const cleanVideoTitle = (data.title || "").replace(/\s+/g, " ").trim();
+      const creditLine = data.uploaderHandle
+        ? `🎥 Credit: ${data.uploaderHandle}`
+        : "";
+      const autoReelsCaption =
+        cleanVideoTitle || creditLine
+          ? [
+              cleanVideoTitle || draft.reelsHook,
+              "",
+              ...(creditLine ? [creditLine] : []),
+              "Follow @nawaknow buat update musik & panggung lokal terbaru! 🎶",
+              "",
+              "#Nawaknow #MusikIndonesia #ReelsMusik #KonserIndonesia #IndieIndonesia",
+            ].join("\n")
+          : "";
       setDraft((prev) => ({
         ...prev,
         ...(formattedHook ? { reelsHook: formattedHook } : {}),
         ...(data.uploaderHandle
           ? { videoCredit: `Video: ${data.uploaderHandle}` }
           : {}),
+        ...(autoReelsCaption ? { caption: autoReelsCaption } : {}),
       }));
     } catch {
       setVideoFetchError("Gagal menghubungi server studio.");
@@ -667,13 +683,23 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     setGeneratingAi(true);
     setAiError("");
     try {
+      const useVideoContext =
+        draft.template === "reels" &&
+        Boolean(videoFileUrl) &&
+        Boolean(videoFileName || draft.reelsHook);
       const res = await fetch("/api/studio/ai-copy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: activeArticle?.title || draft.coverHeadline,
-          excerpt: activeArticle?.excerpt || draft.bottomText,
-          body: activeArticle?.body || [draft.bulletsText, draft.bottomText],
+          title: useVideoContext
+            ? videoFileName || draft.reelsHook
+            : activeArticle?.title || draft.coverHeadline,
+          excerpt: useVideoContext
+            ? `${draft.reelsHook} ${draft.videoCredit}`.trim()
+            : activeArticle?.excerpt || draft.bottomText,
+          body: useVideoContext
+            ? [draft.reelsHook, draft.videoCredit].filter(Boolean)
+            : activeArticle?.body || [draft.bulletsText, draft.bottomText],
           category: draft.category,
           source: draft.sourceLabel,
           ...(aiApiKey.trim() ? { apiKey: aiApiKey.trim() } : {}),

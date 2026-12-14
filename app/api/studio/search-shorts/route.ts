@@ -70,21 +70,24 @@ function collectNodes(node: unknown, out: Record<string, unknown>[]) {
 }
 
 async function fetchYoutubeSearchMonth(
-  query: string
+  query: string,
+  spParam = "EgIIBA%3D%3D"
 ): Promise<ShortSearchItem[]> {
   // sp=EgIIBA%3D%3D filters YouTube search to "This month" (last 30 days)
+  const spQuery = spParam ? `&sp=${spParam}` : "";
   const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(
     query
-  )}&sp=EgIIBA%3D%3D`;
+  )}${spQuery}`;
 
   const res = await fetch(url, {
     headers: YOUTUBE_HEADERS,
     cache: "no-store",
+    signal: AbortSignal.timeout(12_000),
   });
   if (!res.ok) return [];
 
   const html = await res.text();
-  const match = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
+  const match = html.match(/var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
   if (!match) return [];
 
   const data = JSON.parse(match[1]) as unknown;
@@ -182,15 +185,30 @@ export async function GET(request: NextRequest) {
       ? baseQuery
       : `${baseQuery} #shorts`;
 
-    const [batchA, batchB] = await Promise.all([
-      fetchYoutubeSearchMonth(baseQuery),
+    const [resA, resB, resC] = await Promise.allSettled([
+      fetchYoutubeSearchMonth(baseQuery, "EgIIBA%3D%3D"),
       withShortsTag !== baseQuery
-        ? fetchYoutubeSearchMonth(withShortsTag)
+        ? fetchYoutubeSearchMonth(withShortsTag, "EgIIBA%3D%3D")
         : Promise.resolve([]),
+      fetchYoutubeSearchMonth(withShortsTag, ""),
     ]);
 
+    const batchA = resA.status === "fulfilled" ? resA.value : [];
+    const batchB = resB.status === "fulfilled" ? resB.value : [];
+    const batchC = resC.status === "fulfilled" ? resC.value : [];
+
+    if (
+      resA.status === "rejected" &&
+      resB.status === "rejected" &&
+      resC.status === "rejected"
+    ) {
+      throw resA.reason instanceof Error
+        ? resA.reason
+        : new Error("YouTube search request failed.");
+    }
+
     const deduped = new Map<string, ShortSearchItem>();
-    for (const item of [...batchA, ...batchB]) {
+    for (const item of [...batchA, ...batchB, ...batchC]) {
       const existing = deduped.get(item.id);
       if (!existing || item.viewCount > existing.viewCount) {
         deduped.set(item.id, item);

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/session";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdir, readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 
@@ -57,6 +57,54 @@ function parseTimestampSeconds(raw?: string): number | null {
   if (parts.length === 2) return parts[0] * 60 + parts[1];
   if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
   return null;
+}
+
+async function fetchTikTokViaPublicApi(
+  tiktokUrl: string,
+  outPath: string
+): Promise<{ uploaderHandle: string; title: string } | null> {
+  const apiUrl = `https://www.tikwm.com/api/?url=${encodeURIComponent(tiktokUrl)}`;
+  const res = await fetch(apiUrl, {
+    headers: { "User-Agent": "Mozilla/5.0" },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) return null;
+
+  const json = (await res.json()) as {
+    code?: number;
+    data?: {
+      play?: string;
+      wmplay?: string;
+      title?: string;
+      author?: { unique_id?: string; nickname?: string };
+    };
+  };
+
+  const videoSrc = json.data?.play || json.data?.wmplay;
+  if (json.code !== 0 || !videoSrc) return null;
+
+  const videoRes = await fetch(videoSrc, {
+    headers: { "User-Agent": "Mozilla/5.0" },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!videoRes.ok) return null;
+
+  const arrayBuf = await videoRes.arrayBuffer();
+  if (arrayBuf.byteLength === 0) return null;
+  await writeFile(outPath, Buffer.from(arrayBuf));
+
+  const uniqueId = json.data?.author?.unique_id?.trim();
+  const nickname = json.data?.author?.nickname?.trim();
+  const uploaderHandle = uniqueId
+    ? uniqueId.startsWith("@")
+      ? uniqueId
+      : `@${uniqueId}`
+    : nickname || "";
+
+  return {
+    uploaderHandle,
+    title: json.data?.title?.trim() || "",
+  };
 }
 
 export async function POST(request: NextRequest) {
@@ -190,6 +238,39 @@ export async function POST(request: NextRequest) {
         : "";
     const message =
       err instanceof Error ? err.message : "Gagal mengunduh video.";
+    const isEnoent =
+      message.includes("ENOENT") ||
+      (typeof err === "object" &&
+        err !== null &&
+        "code" in err &&
+        (err as { code?: string }).code === "ENOENT");
+
+    if (isEnoent && host.includes("tiktok.com")) {
+      try {
+        const fallback = await fetchTikTokViaPublicApi(parsed.toString(), outPath);
+        if (fallback) {
+          return NextResponse.json({
+            id,
+            videoUrl: `/api/studio/fetch-video?id=${id}`,
+            uploaderHandle: fallback.uploaderHandle,
+            title: fallback.title,
+          });
+        }
+      } catch (fallbackErr) {
+        console.error("[studio/fetch-video] TikTok fallback failed:", fallbackErr);
+      }
+    }
+
+    if (isEnoent) {
+      return NextResponse.json(
+        {
+          error:
+            "Server ini belum punya yt-dlp untuk download link YouTube. Gunakan tombol upload .mp4/.mov manual di bawah, atau jalankan Studio di localhost Mac.",
+        },
+        { status: 500 }
+      );
+    }
+
     const errorLine =
       stderrText
         .split(/\r?\n/)
