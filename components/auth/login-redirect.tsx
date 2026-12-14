@@ -12,7 +12,7 @@ export function LoginRedirect() {
   useEffect(() => {
     if (isReady && isLoggedIn) {
       if (isAdmin || isAuthor) {
-        router.replace("/autopost");
+        router.replace("/studio");
       } else {
         router.replace("/");
       }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { upload } from "@vercel/blob/client";
 import {
   ArrowLeft,
   Check,
@@ -16,6 +17,7 @@ import {
   Palette,
   RefreshCw,
   Search,
+  Send,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -171,6 +173,12 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const [previewShowHook, setPreviewShowHook] = useState<boolean>(true);
   const [renderProgress, setRenderProgress] = useState<number | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
+  const [postingIg, setPostingIg] = useState(false);
+  const [igPostStatus, setIgPostStatus] = useState<string>("");
+  const [igPostResult, setIgPostResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
   const slide1Ref = useRef<HTMLCanvasElement | null>(null);
   const slide2Ref = useRef<HTMLCanvasElement | null>(null);
@@ -482,82 +490,87 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const canvasToPngBlob = (canvas: HTMLCanvasElement) =>
     new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
 
+  const canvasToJpegBlob = (canvas: HTMLCanvasElement) =>
+    new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.92)
+    );
+
+  const renderReelsVideoBlob = async (): Promise<{
+    blob: Blob;
+    ext: string;
+  } | null> => {
+    if (!videoFileUrl) return null;
+    setRenderProgress(10);
+    // Try fast server-side ffmpeg MP4 render first
+    const hookCanvas = document.createElement("canvas");
+    await renderReelsCanvas(hookCanvas, draft, palette, {
+      transparent: true,
+      showHook: true,
+      showWatermark: false,
+    });
+    const hookBlob = await canvasToPngBlob(hookCanvas);
+
+    let watermarkBlob: Blob | null = null;
+    if (draft.videoCredit.trim()) {
+      const wmCanvas = document.createElement("canvas");
+      await renderReelsCanvas(wmCanvas, draft, palette, {
+        transparent: true,
+        showHook: false,
+        showWatermark: true,
+      });
+      watermarkBlob = await canvasToPngBlob(wmCanvas);
+    }
+
+    if (hookBlob) {
+      setRenderProgress(35);
+      const form = new FormData();
+      form.append("hookPng", hookBlob, "hook.png");
+      if (watermarkBlob) {
+        form.append("watermarkPng", watermarkBlob, "watermark.png");
+      }
+      form.append("hookSeconds", String(hookSeconds));
+
+      const idMatch = videoFileUrl.match(/[?&]id=([a-z0-9-]+)/i);
+      if (idMatch?.[1]) {
+        form.append("videoId", idMatch[1]);
+      } else {
+        const vidRes = await fetch(videoFileUrl);
+        const vidBlob = await vidRes.blob();
+        form.append("video", vidBlob, "input.mp4");
+      }
+
+      setRenderProgress(65);
+      const exportRes = await fetch("/api/studio/export-video", {
+        method: "POST",
+        body: form,
+      });
+
+      if (exportRes.ok) {
+        setRenderProgress(95);
+        const mp4Blob = await exportRes.blob();
+        return { blob: mp4Blob, ext: "mp4" };
+      }
+    }
+
+    // Fallback to browser MediaRecorder if ffmpeg route is unavailable
+    return exportVideoWithHook(
+      videoFileUrl,
+      draft,
+      palette,
+      hookSeconds,
+      (pct) => setRenderProgress(pct)
+    );
+  };
+
   const handleExportVideo = async () => {
     if (!videoFileUrl) return;
-    setRenderProgress(10);
     try {
-      // Try fast server-side ffmpeg MP4 render first
-      const hookCanvas = document.createElement("canvas");
-      await renderReelsCanvas(hookCanvas, draft, palette, {
-        transparent: true,
-        showHook: true,
-        showWatermark: false,
-      });
-      const hookBlob = await canvasToPngBlob(hookCanvas);
-
-      let watermarkBlob: Blob | null = null;
-      if (draft.videoCredit.trim()) {
-        const wmCanvas = document.createElement("canvas");
-        await renderReelsCanvas(wmCanvas, draft, palette, {
-          transparent: true,
-          showHook: false,
-          showWatermark: true,
-        });
-        watermarkBlob = await canvasToPngBlob(wmCanvas);
-      }
-
-      if (hookBlob) {
-        setRenderProgress(35);
-        const form = new FormData();
-        form.append("hookPng", hookBlob, "hook.png");
-        if (watermarkBlob) {
-          form.append("watermarkPng", watermarkBlob, "watermark.png");
-        }
-        form.append("hookSeconds", String(hookSeconds));
-
-        const idMatch = videoFileUrl.match(/[?&]id=([a-z0-9-]+)/i);
-        if (idMatch?.[1]) {
-          form.append("videoId", idMatch[1]);
-        } else {
-          const vidRes = await fetch(videoFileUrl);
-          const vidBlob = await vidRes.blob();
-          form.append("video", vidBlob, "input.mp4");
-        }
-
-        setRenderProgress(65);
-        const exportRes = await fetch("/api/studio/export-video", {
-          method: "POST",
-          body: form,
-        });
-
-        if (exportRes.ok) {
-          setRenderProgress(95);
-          const mp4Blob = await exportRes.blob();
-          const url = URL.createObjectURL(mp4Blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = "nawaknow-reels-hook.mp4";
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 2000);
-          markArticleDone(selectedId);
-          return;
-        }
-      }
-
-      // Fallback to browser MediaRecorder if ffmpeg route is unavailable
-      const { blob, ext } = await exportVideoWithHook(
-        videoFileUrl,
-        draft,
-        palette,
-        hookSeconds,
-        (pct) => setRenderProgress(pct)
-      );
-      const url = URL.createObjectURL(blob);
+      const rendered = await renderReelsVideoBlob();
+      if (!rendered) return;
+      const url = URL.createObjectURL(rendered.blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `nawaknow-reels-hook.${ext}`;
+      a.download = `nawaknow-reels-hook.${rendered.ext}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -567,6 +580,122 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       console.error("[studio] video export failed:", err);
       alert("Gagal render video. Pastikan format video didukung browser (MP4/WebM).");
     } finally {
+      setRenderProgress(null);
+    }
+  };
+
+  const handlePostToInstagram = async () => {
+    if (postingIg) return;
+    setPostingIg(true);
+    setIgPostResult(null);
+
+    try {
+      let body: Record<string, unknown>;
+
+      if (draft.template === "carousel") {
+        if (!slide1Ref.current || !slide2Ref.current) {
+          throw new Error("Canvas carousel belum siap.");
+        }
+        setIgPostStatus("Mengupload slide 1 & 2...");
+        const [b1, b2] = await Promise.all([
+          canvasToJpegBlob(slide1Ref.current),
+          canvasToJpegBlob(slide2Ref.current),
+        ]);
+        if (!b1 || !b2) throw new Error("Gagal merender slide carousel.");
+
+        const ts = Date.now();
+        const [u1, u2] = await Promise.all([
+          upload(`ig-studio/${ts}-slide-1.jpg`, b1, {
+            access: "public",
+            handleUploadUrl: "/api/social/upload",
+          }),
+          upload(`ig-studio/${ts}-slide-2.jpg`, b2, {
+            access: "public",
+            handleUploadUrl: "/api/social/upload",
+          }),
+        ]);
+        body = {
+          type: "carousel",
+          imageUrls: [u1.url, u2.url],
+          caption: draft.caption,
+        };
+      } else if (draft.template === "release") {
+        if (!releaseRef.current) {
+          throw new Error("Canvas release belum siap.");
+        }
+        setIgPostStatus("Mengupload cover release...");
+        const blob = await canvasToJpegBlob(releaseRef.current);
+        if (!blob) throw new Error("Gagal merender gambar release.");
+
+        const uploaded = await upload(
+          `ig-studio/${Date.now()}-release.jpg`,
+          blob,
+          {
+            access: "public",
+            handleUploadUrl: "/api/social/upload",
+          }
+        );
+        body = {
+          type: "image",
+          imageUrl: uploaded.url,
+          caption: draft.caption,
+        };
+      } else {
+        if (!videoFileUrl) {
+          throw new Error("Pilih atau import video terlebih dahulu untuk Reels.");
+        }
+        setIgPostStatus("Merender video Reels...");
+        const rendered = await renderReelsVideoBlob();
+        setRenderProgress(null);
+        if (!rendered) throw new Error("Gagal merender video Reels.");
+
+        setIgPostStatus("Mengupload video Reels...");
+        const uploaded = await upload(
+          `ig-studio/${Date.now()}-reels.${rendered.ext}`,
+          rendered.blob,
+          {
+            access: "public",
+            handleUploadUrl: "/api/social/upload",
+          }
+        );
+        body = {
+          type: "reel",
+          videoUrl: uploaded.url,
+          caption: draft.caption,
+        };
+      }
+
+      setIgPostStatus("Mempublikasikan ke @nawaknow...");
+      const res = await fetch("/api/social/instagram", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      const data = (await res.json()) as {
+        ok?: boolean;
+        mediaId?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Gagal mempublikasikan ke Instagram.");
+      }
+
+      markArticleDone(selectedId);
+      setIgPostResult({
+        ok: true,
+        message: `Berhasil tayang di @nawaknow! (Media ID: ${data.mediaId || "-"})`,
+      });
+    } catch (err) {
+      setIgPostResult({
+        ok: false,
+        message:
+          err instanceof Error ? err.message : "Gagal posting ke Instagram.",
+      });
+    } finally {
+      setPostingIg(false);
+      setIgPostStatus("");
       setRenderProgress(null);
     }
   };
@@ -1567,23 +1696,51 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       <Download className="mr-1.5 h-3.5 w-3.5" />
                       Download Semua
                     </Button>
+                    <Button
+                      size="sm"
+                      disabled={postingIg}
+                      onClick={handlePostToInstagram}
+                      className="bg-[#FF8E72] text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
+                    >
+                      {postingIg ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Send className="mr-1.5 h-3.5 w-3.5" />
+                      )}
+                      {postingIg ? igPostStatus || "Posting..." : "Post ke @nawaknow"}
+                    </Button>
                   </>
                 )}
 
                 {draft.template === "release" && (
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      if (releaseRef.current) {
-                        downloadCanvasPng(releaseRef.current, "nawaknow-release.png");
-                        markArticleDone(selectedId);
-                      }
-                    }}
-                    className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
-                  >
-                    <Download className="mr-1.5 h-3.5 w-3.5" />
-                    Download PNG (1080×1350)
-                  </Button>
+                  <>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        if (releaseRef.current) {
+                          downloadCanvasPng(releaseRef.current, "nawaknow-release.png");
+                          markArticleDone(selectedId);
+                        }
+                      }}
+                      className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                    >
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      Download PNG (1080×1350)
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={postingIg}
+                      onClick={handlePostToInstagram}
+                      className="bg-[#FF8E72] text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
+                    >
+                      {postingIg ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Send className="mr-1.5 h-3.5 w-3.5" />
+                      )}
+                      {postingIg ? igPostStatus || "Posting..." : "Post ke @nawaknow"}
+                    </Button>
+                  </>
                 )}
 
                 {draft.template === "reels" && (
@@ -1619,22 +1776,49 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       PNG Transparan
                     </Button>
                     {videoFileUrl && (
-                      <Button
-                        size="sm"
-                        disabled={renderProgress !== null}
-                        onClick={handleExportVideo}
-                        className="bg-[#FF8E72] text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
-                      >
-                        <Film className="mr-1.5 h-3.5 w-3.5" />
-                        {renderProgress !== null
-                          ? `Rendering ${renderProgress}%`
-                          : "Export Video + Hook"}
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          disabled={renderProgress !== null || postingIg}
+                          onClick={handleExportVideo}
+                          className="bg-white text-xs font-bold text-[#0C0F0A] hover:bg-white/90"
+                        >
+                          <Film className="mr-1.5 h-3.5 w-3.5" />
+                          {renderProgress !== null
+                            ? `Rendering ${renderProgress}%`
+                            : "Export Video + Hook"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={renderProgress !== null || postingIg}
+                          onClick={handlePostToInstagram}
+                          className="bg-[#FF8E72] text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
+                        >
+                          {postingIg ? (
+                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Send className="mr-1.5 h-3.5 w-3.5" />
+                          )}
+                          {postingIg ? igPostStatus || "Posting..." : "Post ke @nawaknow"}
+                        </Button>
+                      </>
                     )}
                   </>
                 )}
               </div>
             </div>
+
+            {igPostResult ? (
+              <div
+                className={`mb-4 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                  igPostResult.ok
+                    ? "border-green-500/40 bg-green-500/10 text-green-300"
+                    : "border-red-500/40 bg-red-500/10 text-red-300"
+                }`}
+              >
+                {igPostResult.message}
+              </div>
+            ) : null}
 
             {/* Canvas Preview Area */}
             {draft.template === "carousel" && (

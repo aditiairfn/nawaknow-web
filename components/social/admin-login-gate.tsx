@@ -39,12 +39,12 @@ export function AdminLoginGate() {
         <div className="flex items-center gap-2">
           <Lock className="size-4 text-primary" aria-hidden />
           <CardTitle className="font-heading text-xl">
-            Admin Login — IG Autopost
+            Admin Login — Nawaknow Studio
           </CardTitle>
         </div>
         <p className="text-sm text-muted-foreground">
-          Masuk dengan akun admin Nawaknow untuk mengakses 1-click autopost ke
-          @nawaknow.
+          Masuk dengan akun admin Nawaknow untuk mengakses Nawaknow Studio &amp;
+          1-click post ke @nawaknow.
         </p>
       </CardHeader>
       <CardContent>
