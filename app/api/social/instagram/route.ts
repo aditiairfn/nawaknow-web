@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { del } from "@vercel/blob";
 import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/auth/session";
@@ -31,6 +32,18 @@ function isPublicHttpsUrl(value: unknown): value is string {
     return parsed.protocol === "https:";
   } catch {
     return false;
+  }
+}
+
+async function cleanupTempBlobs(urls: string[]) {
+  const blobUrls = urls.filter((u) =>
+    u.includes(".public.blob.vercel-storage.com/")
+  );
+  if (blobUrls.length === 0) return;
+  try {
+    await del(blobUrls);
+  } catch (err) {
+    console.error("[instagram-autopost] blob cleanup failed:", err);
   }
 }
 
@@ -67,10 +80,12 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      const imageUrl = payload.imageUrl.trim();
       const result = await publishInstagramImage({
-        imageUrl: payload.imageUrl.trim(),
+        imageUrl,
         caption,
       });
+      await cleanupTempBlobs([imageUrl]);
       return NextResponse.json({ ok: true, type: "image", ...result });
     }
 
@@ -89,10 +104,12 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      const imageUrls = payload.imageUrls.map((u) => u.trim());
       const result = await publishInstagramCarousel({
-        imageUrls: payload.imageUrls.map((u) => u.trim()),
+        imageUrls,
         caption,
       });
+      await cleanupTempBlobs(imageUrls);
       return NextResponse.json({ ok: true, type: "carousel", ...result });
     }
 
@@ -103,14 +120,16 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      const videoUrl = payload.videoUrl.trim();
       const coverUrl = isPublicHttpsUrl(payload.coverUrl)
         ? payload.coverUrl.trim()
         : undefined;
       const result = await publishInstagramReel({
-        videoUrl: payload.videoUrl.trim(),
+        videoUrl,
         caption,
         coverUrl,
       });
+      await cleanupTempBlobs(coverUrl ? [videoUrl, coverUrl] : [videoUrl]);
       return NextResponse.json({ ok: true, type: "reel", ...result });
     }
 

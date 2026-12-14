@@ -11,10 +11,8 @@ export function LoginRedirect() {
 
   useEffect(() => {
     if (isReady && isLoggedIn) {
-      if (isAdmin) {
-        router.replace("/admin");
-      } else if (isAuthor) {
-        router.replace("/admin/posts");
+      if (isAdmin || isAuthor) {
+        router.replace("/autopost");
       } else {
         router.replace("/");
       }
