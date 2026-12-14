@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+
+import { requireAdmin } from "@/lib/auth/session";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -36,6 +38,9 @@ function getBinaryEnv() {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireAdmin();
+  if ("errorResponse" in auth) return auth.errorResponse;
+
   const jobId = randomUUID();
   const jobDir = path.join(EXPORT_TMP_DIR, jobId);
 

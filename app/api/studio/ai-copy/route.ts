@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { requireAdmin } from "@/lib/auth/session";
+
 interface AiCopyRequest {
   title?: string;
   excerpt?: string;
@@ -156,6 +158,9 @@ async function callOpenAiCompatible(
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireAdmin();
+  if ("errorResponse" in auth) return auth.errorResponse;
+
   let body: AiCopyRequest;
   try {
     body = (await request.json()) as AiCopyRequest;

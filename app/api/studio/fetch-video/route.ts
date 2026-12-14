@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+
+import { requireAdmin } from "@/lib/auth/session";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, readFile, stat } from "node:fs/promises";
@@ -58,6 +60,9 @@ function parseTimestampSeconds(raw?: string): number | null {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireAdmin();
+  if ("errorResponse" in auth) return auth.errorResponse;
+
   let body: { url?: string; startTime?: string; endTime?: string };
   try {
     body = (await request.json()) as {
@@ -205,6 +210,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  const auth = await requireAdmin();
+  if ("errorResponse" in auth) return auth.errorResponse;
+
   const id = request.nextUrl.searchParams.get("id")?.trim() || "";
   if (!UUID_PATTERN.test(id)) {
     return NextResponse.json({ error: "Invalid video id" }, { status: 400 });

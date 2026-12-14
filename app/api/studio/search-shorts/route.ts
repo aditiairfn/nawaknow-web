@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { requireAdmin } from "@/lib/auth/session";
+
 export interface ShortSearchItem {
   id: string;
   url: string;
@@ -169,6 +171,9 @@ async function fetchYoutubeSearchMonth(
 }
 
 export async function GET(request: NextRequest) {
+  const auth = await requireAdmin();
+  if ("errorResponse" in auth) return auth.errorResponse;
+
   const rawQuery = request.nextUrl.searchParams.get("q")?.trim() || "";
   const baseQuery = rawQuery || "konser musik indonesia viral";
 
