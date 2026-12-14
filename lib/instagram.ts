@@ -23,6 +23,21 @@ function getIgCredentials(): { igUserId: string; accessToken: string } {
   return { igUserId, accessToken };
 }
 
+function getFbPageCredentials(): { pageId: string; accessToken: string } {
+  const pageId = process.env.FB_PAGE_ID?.trim();
+  const accessToken =
+    process.env.FB_PAGE_ACCESS_TOKEN?.trim() ||
+    process.env.IG_ACCESS_TOKEN?.trim();
+
+  if (!pageId || !accessToken) {
+    throw new Error(
+      "FB_PAGE_ID and FB_PAGE_ACCESS_TOKEN (or IG_ACCESS_TOKEN) must be configured."
+    );
+  }
+
+  return { pageId, accessToken };
+}
+
 async function graphPost<T extends GraphErrorPayload>(
   path: string,
   params: Record<string, string>
@@ -162,4 +177,67 @@ export async function publishInstagramReel(input: {
   await waitForContainerReady(created.id, accessToken, 90_000);
   const published = await publishContainer(igUserId, created.id, accessToken);
   return { mediaId: published.id, creationId: created.id };
+}
+
+export async function publishFacebookPageImage(input: {
+  imageUrl: string;
+  caption?: string;
+}): Promise<{ postId: string }> {
+  const { pageId, accessToken } = getFbPageCredentials();
+  const res = await graphPost<{ id: string; post_id?: string } & GraphErrorPayload>(
+    `/${pageId}/photos`,
+    {
+      url: input.imageUrl,
+      ...(input.caption ? { message: input.caption } : {}),
+      access_token: accessToken,
+    }
+  );
+  return { postId: res.post_id || res.id };
+}
+
+export async function publishFacebookPageCarousel(input: {
+  imageUrls: string[];
+  caption?: string;
+}): Promise<{ postId: string }> {
+  const { pageId, accessToken } = getFbPageCredentials();
+  const attachedParams: Record<string, string> = {
+    ...(input.caption ? { message: input.caption } : {}),
+    access_token: accessToken,
+  };
+
+  for (let i = 0; i < input.imageUrls.length; i++) {
+    const uploaded = await graphPost<{ id: string } & GraphErrorPayload>(
+      `/${pageId}/photos`,
+      {
+        url: input.imageUrls[i],
+        published: "false",
+        access_token: accessToken,
+      }
+    );
+    attachedParams[`attached_media[${i}]`] = JSON.stringify({
+      media_fbid: uploaded.id,
+    });
+  }
+
+  const res = await graphPost<{ id: string } & GraphErrorPayload>(
+    `/${pageId}/feed`,
+    attachedParams
+  );
+  return { postId: res.id };
+}
+
+export async function publishFacebookPageVideo(input: {
+  videoUrl: string;
+  caption?: string;
+}): Promise<{ postId: string }> {
+  const { pageId, accessToken } = getFbPageCredentials();
+  const res = await graphPost<{ id: string } & GraphErrorPayload>(
+    `/${pageId}/videos`,
+    {
+      file_url: input.videoUrl,
+      ...(input.caption ? { description: input.caption } : {}),
+      access_token: accessToken,
+    }
+  );
+  return { postId: res.id };
 }

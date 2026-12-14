@@ -4,6 +4,9 @@ import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/auth/session";
 import {
+  publishFacebookPageCarousel,
+  publishFacebookPageImage,
+  publishFacebookPageVideo,
   publishInstagramCarousel,
   publishInstagramImage,
   publishInstagramReel,
@@ -67,10 +70,28 @@ export async function POST(request: Request) {
     imageUrls?: unknown;
     videoUrl?: unknown;
     coverUrl?: unknown;
+    alsoPostToFacebook?: unknown;
   };
 
   const caption =
     typeof payload.caption === "string" ? payload.caption.trim() : undefined;
+  const alsoPostToFacebook = payload.alsoPostToFacebook === true;
+
+  const tryPublishFacebook = async (
+    fn: () => Promise<{ postId: string }>
+  ): Promise<{ fbOk?: boolean; fbPostId?: string; fbError?: string }> => {
+    if (!alsoPostToFacebook) return {};
+    try {
+      const fb = await fn();
+      return { fbOk: true, fbPostId: fb.postId };
+    } catch (err) {
+      return {
+        fbOk: false,
+        fbError:
+          err instanceof Error ? err.message : "Gagal post ke Facebook Page.",
+      };
+    }
+  };
 
   try {
     if (payload.type === "image") {
@@ -85,8 +106,16 @@ export async function POST(request: Request) {
         imageUrl,
         caption,
       });
+      const fbResult = await tryPublishFacebook(() =>
+        publishFacebookPageImage({ imageUrl, caption })
+      );
       await cleanupTempBlobs([imageUrl]);
-      return NextResponse.json({ ok: true, type: "image", ...result });
+      return NextResponse.json({
+        ok: true,
+        type: "image",
+        ...result,
+        ...fbResult,
+      });
     }
 
     if (payload.type === "carousel") {
@@ -109,8 +138,16 @@ export async function POST(request: Request) {
         imageUrls,
         caption,
       });
+      const fbResult = await tryPublishFacebook(() =>
+        publishFacebookPageCarousel({ imageUrls, caption })
+      );
       await cleanupTempBlobs(imageUrls);
-      return NextResponse.json({ ok: true, type: "carousel", ...result });
+      return NextResponse.json({
+        ok: true,
+        type: "carousel",
+        ...result,
+        ...fbResult,
+      });
     }
 
     if (payload.type === "reel") {
@@ -129,8 +166,16 @@ export async function POST(request: Request) {
         caption,
         coverUrl,
       });
+      const fbResult = await tryPublishFacebook(() =>
+        publishFacebookPageVideo({ videoUrl, caption })
+      );
       await cleanupTempBlobs(coverUrl ? [videoUrl, coverUrl] : [videoUrl]);
-      return NextResponse.json({ ok: true, type: "reel", ...result });
+      return NextResponse.json({
+        ok: true,
+        type: "reel",
+        ...result,
+        ...fbResult,
+      });
     }
 
     return NextResponse.json(

@@ -15,10 +15,12 @@ import {
   Link2,
   Loader2,
   Palette,
+  Plus,
   RefreshCw,
   Search,
   Send,
   Sparkles,
+  Trash2,
   Upload,
 } from "lucide-react";
 
@@ -83,6 +85,62 @@ interface ShortSearchItem {
   thumbnail: string;
 }
 
+interface ReleaseSlideDraft {
+  id: string;
+  articleId?: string;
+  title: string;
+  imageUrl: string;
+  secondaryImageUrl: string;
+  releaseLead: string;
+  releaseBlurb: string;
+  photoX: number;
+  photoY: number;
+  photoZoom: number;
+  textSizeScale: number;
+  textOffsetX: number;
+  textOffsetY: number;
+}
+
+function toReleaseSlide(
+  d: StudioDraft,
+  article?: Pick<MusicFeedItem, "id" | "title">
+): ReleaseSlideDraft {
+  return {
+    id: `rel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    articleId: article?.id,
+    title: article?.title || "Rilisan Baru",
+    imageUrl: d.imageUrl,
+    secondaryImageUrl: d.secondaryImageUrl,
+    releaseLead: d.releaseLead,
+    releaseBlurb: d.releaseBlurb,
+    photoX: d.photoX,
+    photoY: d.photoY,
+    photoZoom: d.photoZoom,
+    textSizeScale: d.textSizeScale,
+    textOffsetX: d.textOffsetX,
+    textOffsetY: d.textOffsetY,
+  };
+}
+
+function applyReleaseSlideToDraft(
+  base: StudioDraft,
+  slide: ReleaseSlideDraft
+): StudioDraft {
+  return {
+    ...base,
+    imageUrl: slide.imageUrl,
+    secondaryImageUrl: slide.secondaryImageUrl,
+    releaseLead: slide.releaseLead,
+    releaseBlurb: slide.releaseBlurb,
+    photoX: slide.photoX,
+    photoY: slide.photoY,
+    photoZoom: slide.photoZoom,
+    textSizeScale: slide.textSizeScale,
+    textOffsetX: slide.textOffsetX,
+    textOffsetY: slide.textOffsetY,
+  };
+}
+
 const SHORTS_PRESET_QUERIES = [
   { label: "Konser Viral", query: "konser musik indonesia pecah" },
   { label: "Panggung Indie", query: "live konser indie indonesia" },
@@ -142,6 +200,11 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
           sourceLabel: "Redaksi Nawaknow",
         }
   );
+  const [releaseSlides, setReleaseSlides] = useState<ReleaseSlideDraft[]>(() => [
+    toReleaseSlide(draft, initialArticle),
+  ]);
+  const [activeReleaseIndex, setActiveReleaseIndex] = useState(0);
+  const lastReleaseIndexRef = useRef(0);
 
   const [palette, setPalette] = useState<PalettePreset>(() =>
     initialArticle
@@ -174,6 +237,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const [renderProgress, setRenderProgress] = useState<number | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [postingIg, setPostingIg] = useState(false);
+  const [alsoPostToFacebook, setAlsoPostToFacebook] = useState(false);
   const [igPostStatus, setIgPostStatus] = useState<string>("");
   const [igPostResult, setIgPostResult] = useState<{
     ok: boolean;
@@ -184,6 +248,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const slide2Ref = useRef<HTMLCanvasElement | null>(null);
   const releaseRef = useRef<HTMLCanvasElement | null>(null);
   const reelsRef = useRef<HTMLCanvasElement | null>(null);
+  const hydratedStorageRef = useRef(false);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -197,11 +262,60 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         }
         const savedKey = localStorage.getItem("nawa-studio-ai-key");
         if (savedKey) setAiApiKey(savedKey);
+
+        const savedStudio = localStorage.getItem("nawa-studio-draft-v1");
+        if (savedStudio) {
+          const parsed = JSON.parse(savedStudio) as {
+            selectedId?: string;
+            draft?: StudioDraft;
+            releaseSlides?: ReleaseSlideDraft[];
+            activeReleaseIndex?: number;
+            paletteId?: string;
+          };
+          if (parsed.selectedId) setSelectedId(parsed.selectedId);
+          if (parsed.draft) setDraft(parsed.draft);
+          if (Array.isArray(parsed.releaseSlides) && parsed.releaseSlides.length > 0) {
+            setReleaseSlides(parsed.releaseSlides);
+            const idx = Math.min(
+              Math.max(0, parsed.activeReleaseIndex ?? 0),
+              parsed.releaseSlides.length - 1
+            );
+            lastReleaseIndexRef.current = idx;
+            setActiveReleaseIndex(idx);
+          }
+          if (parsed.paletteId) {
+            const matched = PALETTE_PRESETS.find((p) => p.id === parsed.paletteId);
+            if (matched) setPalette(matched);
+          }
+        }
       } catch {
         // ignore storage errors
+      } finally {
+        hydratedStorageRef.current = true;
       }
     });
   }, []);
+
+  useEffect(() => {
+    if (!hydratedStorageRef.current) return;
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(
+          "nawa-studio-draft-v1",
+          JSON.stringify({
+            selectedId,
+            draft,
+            releaseSlides,
+            activeReleaseIndex,
+            paletteId: palette.id,
+          })
+        );
+      } catch {
+        // ignore quota errors
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [selectedId, draft, releaseSlides, activeReleaseIndex, palette.id]);
 
   const doneSet = useMemo(() => new Set(doneIds), [doneIds]);
 
@@ -251,10 +365,160 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     };
   }, [draft, palette, reelsPreviewTransparent, videoFileUrl, previewShowHook]);
 
+  useEffect(() => {
+    if (draft.template !== "release") return;
+    if (lastReleaseIndexRef.current !== activeReleaseIndex) {
+      lastReleaseIndexRef.current = activeReleaseIndex;
+      return;
+    }
+    setReleaseSlides((prev) =>
+      prev.map((slide, idx) =>
+        idx === activeReleaseIndex
+          ? {
+              ...slide,
+              imageUrl: draft.imageUrl,
+              secondaryImageUrl: draft.secondaryImageUrl,
+              releaseLead: draft.releaseLead,
+              releaseBlurb: draft.releaseBlurb,
+              photoX: draft.photoX,
+              photoY: draft.photoY,
+              photoZoom: draft.photoZoom,
+              textSizeScale: draft.textSizeScale,
+              textOffsetX: draft.textOffsetX,
+              textOffsetY: draft.textOffsetY,
+            }
+          : slide
+      )
+    );
+  }, [
+    activeReleaseIndex,
+    draft.template,
+    draft.imageUrl,
+    draft.secondaryImageUrl,
+    draft.releaseLead,
+    draft.releaseBlurb,
+    draft.photoX,
+    draft.photoY,
+    draft.photoZoom,
+    draft.textSizeScale,
+    draft.textOffsetX,
+    draft.textOffsetY,
+  ]);
+
+  const handleSelectReleaseSlide = (idx: number) => {
+    const target = releaseSlides[idx];
+    if (!target) return;
+    setActiveReleaseIndex(idx);
+    setDraft((prev) => applyReleaseSlideToDraft(prev, target));
+  };
+
+  const handleAddArticleToReleaseCarousel = (item: MusicFeedItem) => {
+    if (releaseSlides.length >= 10) return;
+    const itemDraft = buildDraftFromArticle(item);
+    const nextSlide = toReleaseSlide(itemDraft, item);
+    const nextIndex = releaseSlides.length;
+    setReleaseSlides((prev) => [...prev, nextSlide]);
+    setActiveReleaseIndex(nextIndex);
+    setSelectedId(item.id);
+    setDraft((prev) => ({
+      ...applyReleaseSlideToDraft(prev, nextSlide),
+      template: "release",
+    }));
+  };
+
+  const handleAddBlankReleaseSlide = () => {
+    if (releaseSlides.length >= 10) return;
+    const nextSlide: ReleaseSlideDraft = {
+      id: `rel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: `Slide ${releaseSlides.length + 1}`,
+      imageUrl: "",
+      secondaryImageUrl: "",
+      releaseLead:
+        "**Nama Artis** resmi merilis single terbaru bertajuk *“Judul Lagu”*.",
+      releaseBlurb: draft.releaseBlurb,
+      photoX: 0.5,
+      photoY: 0.35,
+      photoZoom: 1,
+      textSizeScale: 1,
+      textOffsetX: 0,
+      textOffsetY: 0,
+    };
+    const nextIndex = releaseSlides.length;
+    setReleaseSlides((prev) => [...prev, nextSlide]);
+    setActiveReleaseIndex(nextIndex);
+    setDraft((prev) => applyReleaseSlideToDraft(prev, nextSlide));
+  };
+
+  const handleRemoveReleaseSlide = (idx: number) => {
+    if (releaseSlides.length <= 1) return;
+    const nextSlides = releaseSlides.filter((_, i) => i !== idx);
+    const nextIdx = Math.min(idx, nextSlides.length - 1);
+    setReleaseSlides(nextSlides);
+    setActiveReleaseIndex(nextIdx);
+    setDraft((prev) => applyReleaseSlideToDraft(prev, nextSlides[nextIdx]));
+  };
+
+  const handleMoveReleaseSlide = (idx: number, dir: -1 | 1) => {
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= releaseSlides.length) return;
+    const nextSlides = [...releaseSlides];
+    const [moved] = nextSlides.splice(idx, 1);
+    nextSlides.splice(targetIdx, 0, moved);
+    setReleaseSlides(nextSlides);
+    setActiveReleaseIndex(targetIdx);
+  };
+
+  const handleAutoFillReleaseCarousel = () => {
+    const releasePool = feedArticles.filter(
+      (a) => a.category.toLowerCase() === "releases" && !doneSet.has(a.id)
+    );
+    const fallbackPool =
+      releasePool.length > 0
+        ? releasePool
+        : feedArticles.filter((a) => !doneSet.has(a.id));
+    const picked = fallbackPool.slice(0, 5);
+    if (picked.length === 0) return;
+    const slides = picked.map((item) =>
+      toReleaseSlide(buildDraftFromArticle(item), item)
+    );
+    setReleaseSlides(slides);
+    setActiveReleaseIndex(0);
+    setSelectedId(picked[0].id);
+    setDraft((prev) => ({
+      ...applyReleaseSlideToDraft(prev, slides[0]),
+      template: "release",
+    }));
+  };
+
+  const handleBuildReleaseCarouselCaption = () => {
+    const lines = releaseSlides.map((s, i) => {
+      const cleanLead = s.releaseLead
+        .replace(/\*\*/g, "")
+        .replace(/\*/g, "")
+        .trim();
+      return `${i + 1}. ${cleanLead || s.title}`;
+    });
+    const caption = [
+      `🔥 NAWRELEASE! Minggu Ini (${releaseSlides.length} Rilisan Pilihan):`,
+      "",
+      ...lines,
+      "",
+      "Geser untuk cek rilisan lengkapnya & baca ulasan selengkapnya di nawaknow.com!",
+      "",
+      "#Nawaknow #NawRELEASE #RilisanTerbaru #MusikIndonesia #NewMusic",
+    ].join("\n");
+    setDraft((prev) => ({ ...prev, caption }));
+  };
+
   const handleSelectArticle = (item: MusicFeedItem) => {
     setSelectedId(item.id);
     const nextDraft = buildDraftFromArticle(item);
     setDraft(nextDraft);
+    setReleaseSlides((prev) =>
+      prev.map((slide, idx) =>
+        idx === activeReleaseIndex ? toReleaseSlide(nextDraft, item) : slide
+      )
+    );
     setPalette(suggestPresetForCategory(item.category));
   };
 
@@ -620,26 +884,60 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
           caption: draft.caption,
         };
       } else if (draft.template === "release") {
-        if (!releaseRef.current) {
-          throw new Error("Canvas release belum siap.");
-        }
-        setIgPostStatus("Mengupload cover release...");
-        const blob = await canvasToJpegBlob(releaseRef.current);
-        if (!blob) throw new Error("Gagal merender gambar release.");
-
-        const uploaded = await upload(
-          `ig-studio/${Date.now()}-release.jpg`,
-          blob,
-          {
-            access: "public",
-            handleUploadUrl: "/api/social/upload",
+        if (releaseSlides.length <= 1) {
+          if (!releaseRef.current) {
+            throw new Error("Canvas release belum siap.");
           }
-        );
-        body = {
-          type: "image",
-          imageUrl: uploaded.url,
-          caption: draft.caption,
-        };
+          setIgPostStatus("Mengupload cover release...");
+          const blob = await canvasToJpegBlob(releaseRef.current);
+          if (!blob) throw new Error("Gagal merender gambar release.");
+
+          const uploaded = await upload(
+            `ig-studio/${Date.now()}-release.jpg`,
+            blob,
+            {
+              access: "public",
+              handleUploadUrl: "/api/social/upload",
+            }
+          );
+          body = {
+            type: "image",
+            imageUrl: uploaded.url,
+            caption: draft.caption,
+          };
+        } else {
+          const ts = Date.now();
+          const uploadedUrls: string[] = [];
+          for (let i = 0; i < releaseSlides.length; i++) {
+            setIgPostStatus(
+              `Merender & upload slide ${i + 1}/${releaseSlides.length}...`
+            );
+            const slideCanvas = document.createElement("canvas");
+            await renderReleaseSlide(
+              slideCanvas,
+              applyReleaseSlideToDraft(draft, releaseSlides[i]),
+              palette
+            );
+            const blob = await canvasToJpegBlob(slideCanvas);
+            if (!blob) {
+              throw new Error(`Gagal merender slide ${i + 1}.`);
+            }
+            const uploaded = await upload(
+              `ig-studio/${ts}-release-${i + 1}.jpg`,
+              blob,
+              {
+                access: "public",
+                handleUploadUrl: "/api/social/upload",
+              }
+            );
+            uploadedUrls.push(uploaded.url);
+          }
+          body = {
+            type: "carousel",
+            imageUrls: uploadedUrls,
+            caption: draft.caption,
+          };
+        }
       } else {
         if (!videoFileUrl) {
           throw new Error("Pilih atau import video terlebih dahulu untuk Reels.");
@@ -665,16 +963,23 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         };
       }
 
-      setIgPostStatus("Mempublikasikan ke @nawaknow...");
+      setIgPostStatus(
+        alsoPostToFacebook
+          ? "Mempublikasikan ke IG & FB Page..."
+          : "Mempublikasikan ke @nawaknow..."
+      );
       const res = await fetch("/api/social/instagram", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, alsoPostToFacebook }),
       });
 
       const data = (await res.json()) as {
         ok?: boolean;
         mediaId?: string;
+        fbOk?: boolean;
+        fbPostId?: string;
+        fbError?: string;
         error?: string;
       };
 
@@ -682,10 +987,25 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         throw new Error(data.error || "Gagal mempublikasikan ke Instagram.");
       }
 
-      markArticleDone(selectedId);
+      if (draft.template === "release" && releaseSlides.length > 1) {
+        releaseSlides.forEach((s) => {
+          if (s.articleId) markArticleDone(s.articleId);
+        });
+      } else {
+        markArticleDone(selectedId);
+      }
+      const igLabel = `@nawaknow (ID: ${data.mediaId || "-"})`;
+      let successMessage = `Berhasil tayang di ${igLabel}!`;
+      if (alsoPostToFacebook) {
+        if (data.fbOk) {
+          successMessage = `Berhasil tayang di ${igLabel} & FB Page (ID: ${data.fbPostId || "-"})!`;
+        } else {
+          successMessage = `Tayang di ${igLabel}, tapi FB Page gagal: ${data.fbError || "cek FB_PAGE_ID / permission pages_manage_posts."}`;
+        }
+      }
       setIgPostResult({
         ok: true,
-        message: `Berhasil tayang di @nawaknow! (Media ID: ${data.mediaId || "-"})`,
+        message: successMessage,
       });
     } catch (err) {
       setIgPostResult({
@@ -896,18 +1216,32 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                         </p>
                       </div>
                     </button>
-                    <button
-                      type="button"
-                      title={isDone ? "Tandai belum dibuat" : "Tandai Done"}
-                      onClick={() => toggleArticleDone(item.id)}
-                      className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded border transition ${
-                        isDone
-                          ? "border-[#B9F005] bg-[#B9F005] text-[#0C0F0A]"
-                          : "border-white/15 text-white/40 hover:border-white/40 hover:text-white"
-                      }`}
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="mt-1 flex shrink-0 items-center gap-1">
+                      {draft.template === "release" && (
+                        <button
+                          type="button"
+                          disabled={releaseSlides.length >= 10}
+                          title="Tambahkan sebagai slide baru di carousel NAWRELEASE!"
+                          onClick={() => handleAddArticleToReleaseCarousel(item)}
+                          className="inline-flex h-6 items-center gap-0.5 rounded border border-[#FF8E72]/50 bg-[#FF8E72]/10 px-1.5 text-[10px] font-semibold text-[#FF8E72] transition hover:bg-[#FF8E72] hover:text-[#0C0F0A] disabled:opacity-40"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Slide
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        title={isDone ? "Tandai belum dibuat" : "Tandai Done"}
+                        onClick={() => toggleArticleDone(item.id)}
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded border transition ${
+                          isDone
+                            ? "border-[#B9F005] bg-[#B9F005] text-[#0C0F0A]"
+                            : "border-white/15 text-white/40 hover:border-white/40 hover:text-white"
+                        }`}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -1662,6 +1996,16 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
 
               {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-white/85 transition hover:border-white/30">
+                  <input
+                    type="checkbox"
+                    checked={alsoPostToFacebook}
+                    disabled={postingIg}
+                    onChange={(e) => setAlsoPostToFacebook(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#FF8E72]"
+                  />
+                  <span>+ FB Page</span>
+                </label>
                 {draft.template === "carousel" && (
                   <>
                     <Button
@@ -1716,16 +2060,37 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                   <>
                     <Button
                       size="sm"
-                      onClick={() => {
-                        if (releaseRef.current) {
-                          downloadCanvasPng(releaseRef.current, "nawaknow-release.png");
-                          markArticleDone(selectedId);
+                      onClick={async () => {
+                        if (releaseSlides.length <= 1) {
+                          if (releaseRef.current) {
+                            downloadCanvasPng(
+                              releaseRef.current,
+                              "nawaknow-release.png"
+                            );
+                            markArticleDone(selectedId);
+                          }
+                          return;
+                        }
+                        for (let i = 0; i < releaseSlides.length; i++) {
+                          const c = document.createElement("canvas");
+                          await renderReleaseSlide(
+                            c,
+                            applyReleaseSlideToDraft(draft, releaseSlides[i]),
+                            palette
+                          );
+                          downloadCanvasPng(c, `nawaknow-release-${i + 1}.png`);
+                          if (releaseSlides[i].articleId) {
+                            markArticleDone(releaseSlides[i].articleId!);
+                          }
+                          await new Promise((r) => setTimeout(r, 150));
                         }
                       }}
                       className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
                     >
                       <Download className="mr-1.5 h-3.5 w-3.5" />
-                      Download PNG (1080×1350)
+                      {releaseSlides.length > 1
+                        ? `Download Semua (${releaseSlides.length} PNG)`
+                        : "Download PNG (1080×1350)"}
                     </Button>
                     <Button
                       size="sm"
@@ -1738,7 +2103,11 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       ) : (
                         <Send className="mr-1.5 h-3.5 w-3.5" />
                       )}
-                      {postingIg ? igPostStatus || "Posting..." : "Post ke @nawaknow"}
+                      {postingIg
+                        ? igPostStatus || "Posting..."
+                        : releaseSlides.length > 1
+                          ? `Post Carousel (${releaseSlides.length} Slide)`
+                          : "Post ke @nawaknow"}
                     </Button>
                   </>
                 )}
@@ -1849,12 +2218,107 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
             )}
 
             {draft.template === "release" && (
-              <div className="mx-auto max-w-[460px]">
-                <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]">
-                  <canvas
-                    ref={releaseRef}
-                    className="aspect-[4/5] w-full object-contain"
-                  />
+              <div className="space-y-4">
+                {/* NawRELEASE! Multi-Slide Carousel Bar (1-10) */}
+                <div className="rounded-lg border border-white/10 bg-[#0C0F0A] p-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-white/75">
+                      Slide NAWRELEASE! ({releaseSlides.length}/10)
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleAutoFillReleaseCarousel}
+                        className="inline-flex items-center gap-1 rounded border border-[#B9F005]/40 bg-[#B9F005]/10 px-2 py-1 text-[11px] font-semibold text-[#B9F005] transition hover:bg-[#B9F005] hover:text-[#0C0F0A]"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        Auto 5 Rilisan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleBuildReleaseCarouselCaption}
+                        className="inline-flex items-center gap-1 rounded border border-white/15 px-2 py-1 text-[11px] font-medium text-white/80 transition hover:border-white/35 hover:text-white"
+                      >
+                        Rangkum Caption
+                      </button>
+                      <button
+                        type="button"
+                        disabled={releaseSlides.length >= 10}
+                        onClick={handleAddBlankReleaseSlide}
+                        className="inline-flex items-center gap-1 rounded border border-white/15 px-2 py-1 text-[11px] font-medium text-white/80 transition hover:border-white/35 hover:text-white disabled:opacity-40"
+                      >
+                        <Plus className="h-3 w-3" />
+                        Slide Kosong
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {releaseSlides.map((slide, idx) => {
+                      const active = idx === activeReleaseIndex;
+                      return (
+                        <div
+                          key={slide.id}
+                          className={`inline-flex items-center overflow-hidden rounded-md border text-xs transition ${
+                            active
+                              ? "border-[#B9F005] bg-[#B9F005]/15 text-[#B9F005]"
+                              : "border-white/10 bg-white/5 text-white/70 hover:border-white/25"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleSelectReleaseSlide(idx)}
+                            className="max-w-[140px] truncate px-2.5 py-1 text-left font-medium"
+                            title={slide.title}
+                          >
+                            {idx + 1}. {slide.title}
+                          </button>
+                          {active && releaseSlides.length > 1 && (
+                            <div className="flex items-center border-l border-white/10 pr-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => handleMoveReleaseSlide(idx, -1)}
+                                className="px-1 py-1 text-[10px] hover:text-white disabled:opacity-30"
+                                title="Geser kiri"
+                              >
+                                ←
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === releaseSlides.length - 1}
+                                onClick={() => handleMoveReleaseSlide(idx, 1)}
+                                className="px-1 py-1 text-[10px] hover:text-white disabled:opacity-30"
+                                title="Geser kanan"
+                              >
+                                →
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveReleaseSlide(idx)}
+                                className="px-1 py-1 text-red-400 hover:text-red-300"
+                                title="Hapus slide ini"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-[10px] text-white/45">
+                    Tip: klik tombol <strong className="text-[#FF8E72]">+ Slide</strong> di daftar artikel sebelah kiri untuk menambah lagu/rilisan berbeda (maks 10 slide dalam 1 carousel).
+                  </p>
+                </div>
+
+                <div className="mx-auto max-w-[460px]">
+                  <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]">
+                    <canvas
+                      ref={releaseRef}
+                      className="aspect-[4/5] w-full object-contain"
+                    />
+                  </div>
                 </div>
               </div>
             )}
