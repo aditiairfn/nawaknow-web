@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/auth/session";
 import {
+  type InstagramUserTag,
   publishFacebookPageCarousel,
   publishFacebookPageImage,
   publishFacebookPageVideo,
@@ -63,6 +64,31 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
+function sanitizeUserTags(raw: unknown): InstagramUserTag[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const tags: InstagramUserTag[] = [];
+  for (const item of raw) {
+    if (typeof item === "string") {
+      const username = item.trim().replace(/^@+/, "");
+      if (username) tags.push({ username });
+    } else if (item && typeof item === "object" && "username" in item) {
+      const obj = item as { username?: unknown; x?: unknown; y?: unknown };
+      const username =
+        typeof obj.username === "string"
+          ? obj.username.trim().replace(/^@+/, "")
+          : "";
+      if (username) {
+        tags.push({
+          username,
+          ...(typeof obj.x === "number" ? { x: obj.x } : {}),
+          ...(typeof obj.y === "number" ? { y: obj.y } : {}),
+        });
+      }
+    }
+  }
+  return tags.length > 0 ? tags : undefined;
+}
+
   const payload = body as {
     type?: unknown;
     caption?: unknown;
@@ -71,6 +97,8 @@ export async function POST(request: Request) {
     videoUrl?: unknown;
     coverUrl?: unknown;
     alsoPostToFacebook?: unknown;
+    userTags?: unknown;
+    slideTags?: unknown;
   };
 
   const caption =
@@ -102,9 +130,11 @@ export async function POST(request: Request) {
         );
       }
       const imageUrl = payload.imageUrl.trim();
+      const userTags = sanitizeUserTags(payload.userTags);
       const result = await publishInstagramImage({
         imageUrl,
         caption,
+        userTags,
       });
       const fbResult = await tryPublishFacebook(() =>
         publishFacebookPageImage({ imageUrl, caption })
@@ -134,9 +164,13 @@ export async function POST(request: Request) {
         );
       }
       const imageUrls = payload.imageUrls.map((u) => u.trim());
+      const slideTags = Array.isArray(payload.slideTags)
+        ? payload.slideTags.map((st) => sanitizeUserTags(st) ?? [])
+        : undefined;
       const result = await publishInstagramCarousel({
         imageUrls,
         caption,
+        slideTags,
       });
       const fbResult = await tryPublishFacebook(() =>
         publishFacebookPageCarousel({ imageUrls, caption })

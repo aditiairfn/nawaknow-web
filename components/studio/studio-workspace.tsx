@@ -89,6 +89,7 @@ interface ReleaseSlideDraft {
   id: string;
   articleId?: string;
   title: string;
+  igTag?: string;
   imageUrl: string;
   secondaryImageUrl: string;
   releaseLead: string;
@@ -101,14 +102,65 @@ interface ReleaseSlideDraft {
   textOffsetY: number;
 }
 
+function parseIgTagList(raw?: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[,\s]+/)
+    .map((v) => v.trim().replace(/^@+/, ""))
+    .filter(Boolean);
+}
+
+function extractArtistIgHandles(item?: MusicFeedItem): string {
+  if (!item) return "";
+  const text = [item.excerpt, ...(item.body || []), item.url].join(" ");
+  const ignored = new Set([
+    "nawaknow",
+    "nawaknow_id",
+    "pophariini",
+    "whiteboardjournal",
+    "p",
+    "reel",
+    "reels",
+    "stories",
+    "explore",
+    "tv",
+    "accounts",
+  ]);
+  const found: string[] = [];
+
+  const igUrlMatches = text.matchAll(
+    /instagram\.com\/([a-zA-Z0-9._]{2,30})/gi
+  );
+  for (const m of igUrlMatches) {
+    const handle = m[1].replace(/\.+$/, "").toLowerCase();
+    if (!ignored.has(handle) && !found.includes(handle)) {
+      found.push(handle);
+    }
+  }
+
+  const mentionMatches = text.matchAll(/(?:^|\s)@([a-zA-Z0-9._]{2,30})\b/g);
+  for (const m of mentionMatches) {
+    const handle = m[1].replace(/\.+$/, "").toLowerCase();
+    if (!ignored.has(handle) && !found.includes(handle)) {
+      found.push(handle);
+    }
+  }
+
+  return found
+    .slice(0, 2)
+    .map((h) => `@${h}`)
+    .join(", ");
+}
+
 function toReleaseSlide(
   d: StudioDraft,
-  article?: Pick<MusicFeedItem, "id" | "title">
+  article?: MusicFeedItem
 ): ReleaseSlideDraft {
   return {
     id: `rel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     articleId: article?.id,
     title: article?.title || "Rilisan Baru",
+    igTag: extractArtistIgHandles(article),
     imageUrl: d.imageUrl,
     secondaryImageUrl: d.secondaryImageUrl,
     releaseLead: d.releaseLead,
@@ -496,7 +548,10 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         .replace(/\*\*/g, "")
         .replace(/\*/g, "")
         .trim();
-      return `${i + 1}. ${cleanLead || s.title}`;
+      const tags = parseIgTagList(s.igTag)
+        .map((u) => `@${u}`)
+        .join(" ");
+      return `${i + 1}. ${cleanLead || s.title}${tags ? ` (${tags})` : ""}`;
     });
     const caption = [
       `🔥 NAWRELEASE! Minggu Ini (${releaseSlides.length} Rilisan Pilihan):`,
@@ -926,10 +981,12 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
               handleUploadUrl: "/api/social/upload",
             }
           );
+          const singleTags = parseIgTagList(releaseSlides[0]?.igTag);
           body = {
             type: "image",
             imageUrl: uploaded.url,
             caption: draft.caption,
+            ...(singleTags.length > 0 ? { userTags: singleTags } : {}),
           };
         } else {
           const ts = Date.now();
@@ -958,10 +1015,12 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
             );
             uploadedUrls.push(uploaded.url);
           }
+          const slideTags = releaseSlides.map((s) => parseIgTagList(s.igTag));
           body = {
             type: "carousel",
             imageUrls: uploadedUrls,
             caption: draft.caption,
+            ...(slideTags.some((t) => t.length > 0) ? { slideTags } : {}),
           };
         }
       } else {
@@ -1694,6 +1753,30 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                   <p className="mt-1 text-[10px] text-white/45">
                     Format: <code className="text-white/70">**Nama Artis**</code> untuk bold,{" "}
                     <code className="text-white/70">*“Judul Lagu”*</code> untuk miring bold.
+                  </p>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Tag Akun IG Artis Slide {activeReleaseIndex + 1} (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={releaseSlides[activeReleaseIndex]?.igTag || ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setReleaseSlides((prev) =>
+                        prev.map((slide, idx) =>
+                          idx === activeReleaseIndex
+                            ? { ...slide, igTag: val }
+                            : slide
+                        )
+                      );
+                    }}
+                    placeholder="Contoh: @realityclub, @hindia (pisah koma jika lebih dari 1)"
+                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                  />
+                  <p className="mt-1 text-[10px] text-white/45">
+                    Akun IG akan otomatis di-tag di foto slide ini (pastikan username IG publik & valid).
                   </p>
                 </div>
                 <div>

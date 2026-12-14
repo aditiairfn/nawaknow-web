@@ -97,17 +97,48 @@ async function publishContainer(
   );
 }
 
+export type InstagramUserTag = {
+  username: string;
+  x?: number;
+  y?: number;
+};
+
+function formatUserTagsParam(tags?: InstagramUserTag[]): string | undefined {
+  if (!tags || tags.length === 0) return undefined;
+  const cleaned = tags
+    .map((t, idx) => {
+      const username = t.username.trim().replace(/^@+/, "");
+      if (!username) return null;
+      const x =
+        typeof t.x === "number" && t.x >= 0 && t.x <= 1
+          ? t.x
+          : Math.min(0.85, Math.max(0.15, 0.5 + (idx % 2 === 0 ? -0.15 : 0.15) * Math.ceil(idx / 2)));
+      const y =
+        typeof t.y === "number" && t.y >= 0 && t.y <= 1
+          ? t.y
+          : Math.min(0.85, Math.max(0.2, 0.5 + idx * 0.08));
+      return { username, x, y };
+    })
+    .filter((v): v is { username: string; x: number; y: number } => v !== null)
+    .slice(0, 20);
+
+  return cleaned.length > 0 ? JSON.stringify(cleaned) : undefined;
+}
+
 export async function publishInstagramImage(input: {
   imageUrl: string;
   caption?: string;
+  userTags?: InstagramUserTag[];
 }): Promise<{ mediaId: string; creationId: string }> {
   const { igUserId, accessToken } = getIgCredentials();
+  const userTagsJson = formatUserTagsParam(input.userTags);
 
   const created = await graphPost<{ id: string } & GraphErrorPayload>(
     `/${igUserId}/media`,
     {
       image_url: input.imageUrl,
       ...(input.caption ? { caption: input.caption } : {}),
+      ...(userTagsJson ? { user_tags: userTagsJson } : {}),
       access_token: accessToken,
     }
   );
@@ -120,6 +151,7 @@ export async function publishInstagramImage(input: {
 export async function publishInstagramCarousel(input: {
   imageUrls: string[];
   caption?: string;
+  slideTags?: InstagramUserTag[][];
 }): Promise<{ mediaId: string; creationId: string }> {
   if (input.imageUrls.length < 2 || input.imageUrls.length > 10) {
     throw new Error("Instagram carousel requires between 2 and 10 images.");
@@ -128,12 +160,15 @@ export async function publishInstagramCarousel(input: {
   const { igUserId, accessToken } = getIgCredentials();
 
   const childIds: string[] = [];
-  for (const imageUrl of input.imageUrls) {
+  for (let i = 0; i < input.imageUrls.length; i++) {
+    const imageUrl = input.imageUrls[i];
+    const userTagsJson = formatUserTagsParam(input.slideTags?.[i]);
     const child = await graphPost<{ id: string } & GraphErrorPayload>(
       `/${igUserId}/media`,
       {
         image_url: imageUrl,
         is_carousel_item: "true",
+        ...(userTagsJson ? { user_tags: userTagsJson } : {}),
         access_token: accessToken,
       }
     );
