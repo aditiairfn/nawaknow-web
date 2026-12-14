@@ -32,7 +32,7 @@ export function FeaturedHero({ post }: FeaturedHeroProps) {
               {post.title}
             </Link>
           </h1>
-          <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground sm:line-clamp-none sm:text-lg">
+          <p className="text-sm leading-relaxed text-muted-foreground sm:text-lg">
             {post.excerpt}
           </p>
           <p className="text-xs text-muted-foreground sm:text-sm">

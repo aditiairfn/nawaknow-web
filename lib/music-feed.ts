@@ -350,6 +350,21 @@ function stitchSentences(rawText: string): string[] {
   return sentences;
 }
 
+function trimCleanExcerpt(text: string, maxLen = 220): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLen) return clean;
+  const slice = clean.slice(0, maxLen);
+  const lastPeriod = slice.lastIndexOf(". ");
+  if (lastPeriod >= Math.floor(maxLen * 0.55)) {
+    return slice.slice(0, lastPeriod + 1).trim();
+  }
+  const lastSpace = slice.lastIndexOf(" ");
+  if (lastSpace > 40) {
+    return `${slice.slice(0, lastSpace).trim()}…`;
+  }
+  return `${slice.trim()}…`;
+}
+
 /**
  * Nawaknow Editorial Summary Template:
  * 1. Lead Berita (1–2 kalimat pembuka yang bersih)
@@ -388,8 +403,7 @@ function buildStructuredReleaseSummary(
       }
       body.push(infoLines.join(" "));
 
-      const summaryExcerpt =
-        excerpt.trim() || (lead.length > 170 ? `${lead.slice(0, 167)}...` : lead);
+      const summaryExcerpt = excerpt.trim() || trimCleanExcerpt(lead, 220);
 
       return { summaryExcerpt, body };
     }
@@ -422,8 +436,7 @@ function buildStructuredReleaseSummary(
   }
   paragraphs.push(infoLines.join(" "));
 
-  const summaryExcerpt =
-    lead.length > 170 ? `${lead.slice(0, 167)}...` : lead;
+  const summaryExcerpt = trimCleanExcerpt(lead, 220);
 
   return { summaryExcerpt, body: paragraphs };
 }

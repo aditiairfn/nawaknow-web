@@ -31,10 +31,10 @@ export function ArticleCard({ post, className }: ArticleCardProps) {
         <Badge variant="secondary" className="w-fit text-[10px] sm:text-xs">
           {post.category}
         </Badge>
-        <h2 className="line-clamp-2 font-heading text-base font-semibold leading-snug transition-colors group-hover:text-primary sm:line-clamp-none sm:text-xl">
+        <h2 className="font-heading text-base font-semibold leading-snug transition-colors group-hover:text-primary sm:text-xl">
           {post.title}
         </h2>
-        <p className="hidden line-clamp-2 text-sm leading-relaxed text-muted-foreground sm:block">
+        <p className="hidden text-sm leading-relaxed text-muted-foreground sm:block">
           {post.excerpt}
         </p>
         <p className="text-[11px] text-muted-foreground sm:text-xs">
