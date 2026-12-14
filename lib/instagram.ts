@@ -1,0 +1,165 @@
+const GRAPH_BASE = "https://graph.facebook.com/v21.0";
+
+type GraphErrorPayload = {
+  error?: {
+    message?: string;
+    code?: number;
+    error_subcode?: number;
+  };
+};
+
+type ContainerStatusPayload = GraphErrorPayload & {
+  status_code?: "EXPIRED" | "ERROR" | "FINISHED" | "IN_PROGRESS" | "PUBLISHED";
+};
+
+function getIgCredentials(): { igUserId: string; accessToken: string } {
+  const igUserId = process.env.IG_USER_ID?.trim();
+  const accessToken = process.env.IG_ACCESS_TOKEN?.trim();
+
+  if (!igUserId || !accessToken) {
+    throw new Error("IG_USER_ID and IG_ACCESS_TOKEN must be configured.");
+  }
+
+  return { igUserId, accessToken };
+}
+
+async function graphPost<T extends GraphErrorPayload>(
+  path: string,
+  params: Record<string, string>
+): Promise<T> {
+  const res = await fetch(`${GRAPH_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(params),
+  });
+
+  const data = (await res.json()) as T;
+  if (!res.ok || data.error) {
+    throw new Error(data.error?.message || `Instagram API HTTP ${res.status}`);
+  }
+  return data;
+}
+
+async function waitForContainerReady(
+  containerId: string,
+  accessToken: string,
+  maxWaitMs = 60_000
+): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < maxWaitMs) {
+    const url = `${GRAPH_BASE}/${containerId}?fields=status_code&access_token=${encodeURIComponent(accessToken)}`;
+    const res = await fetch(url);
+    const data = (await res.json()) as ContainerStatusPayload;
+
+    if (!res.ok || data.error) {
+      throw new Error(data.error?.message || `Status check HTTP ${res.status}`);
+    }
+
+    if (data.status_code === "FINISHED" || data.status_code === "PUBLISHED") {
+      return;
+    }
+    if (data.status_code === "ERROR" || data.status_code === "EXPIRED") {
+      throw new Error(`Media container failed with status: ${data.status_code}`);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+  }
+
+  throw new Error("Timed out waiting for Instagram media container processing.");
+}
+
+async function publishContainer(
+  igUserId: string,
+  creationId: string,
+  accessToken: string
+): Promise<{ id: string }> {
+  return graphPost<{ id: string } & GraphErrorPayload>(
+    `/${igUserId}/media_publish`,
+    {
+      creation_id: creationId,
+      access_token: accessToken,
+    }
+  );
+}
+
+export async function publishInstagramImage(input: {
+  imageUrl: string;
+  caption?: string;
+}): Promise<{ mediaId: string; creationId: string }> {
+  const { igUserId, accessToken } = getIgCredentials();
+
+  const created = await graphPost<{ id: string } & GraphErrorPayload>(
+    `/${igUserId}/media`,
+    {
+      image_url: input.imageUrl,
+      ...(input.caption ? { caption: input.caption } : {}),
+      access_token: accessToken,
+    }
+  );
+
+  await waitForContainerReady(created.id, accessToken, 30_000);
+  const published = await publishContainer(igUserId, created.id, accessToken);
+  return { mediaId: published.id, creationId: created.id };
+}
+
+export async function publishInstagramCarousel(input: {
+  imageUrls: string[];
+  caption?: string;
+}): Promise<{ mediaId: string; creationId: string }> {
+  if (input.imageUrls.length < 2 || input.imageUrls.length > 10) {
+    throw new Error("Instagram carousel requires between 2 and 10 images.");
+  }
+
+  const { igUserId, accessToken } = getIgCredentials();
+
+  const childIds: string[] = [];
+  for (const imageUrl of input.imageUrls) {
+    const child = await graphPost<{ id: string } & GraphErrorPayload>(
+      `/${igUserId}/media`,
+      {
+        image_url: imageUrl,
+        is_carousel_item: "true",
+        access_token: accessToken,
+      }
+    );
+    await waitForContainerReady(child.id, accessToken, 30_000);
+    childIds.push(child.id);
+  }
+
+  const carousel = await graphPost<{ id: string } & GraphErrorPayload>(
+    `/${igUserId}/media`,
+    {
+      media_type: "CAROUSEL",
+      children: childIds.join(","),
+      ...(input.caption ? { caption: input.caption } : {}),
+      access_token: accessToken,
+    }
+  );
+
+  await waitForContainerReady(carousel.id, accessToken, 30_000);
+  const published = await publishContainer(igUserId, carousel.id, accessToken);
+  return { mediaId: published.id, creationId: carousel.id };
+}
+
+export async function publishInstagramReel(input: {
+  videoUrl: string;
+  caption?: string;
+  coverUrl?: string;
+}): Promise<{ mediaId: string; creationId: string }> {
+  const { igUserId, accessToken } = getIgCredentials();
+
+  const created = await graphPost<{ id: string } & GraphErrorPayload>(
+    `/${igUserId}/media`,
+    {
+      media_type: "REELS",
+      video_url: input.videoUrl,
+      ...(input.caption ? { caption: input.caption } : {}),
+      ...(input.coverUrl ? { cover_url: input.coverUrl } : {}),
+      access_token: accessToken,
+    }
+  );
+
+  await waitForContainerReady(created.id, accessToken, 90_000);
+  const published = await publishContainer(igUserId, created.id, accessToken);
+  return { mediaId: published.id, creationId: created.id };
+}

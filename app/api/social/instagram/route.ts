@@ -1,0 +1,126 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { NextResponse } from "next/server";
+
+import { requireAdmin } from "@/lib/auth/session";
+import {
+  publishInstagramCarousel,
+  publishInstagramImage,
+  publishInstagramReel,
+} from "@/lib/instagram";
+
+function isAuthorizedByBearer(request: Request): boolean {
+  const secret =
+    process.env.AUTOPOST_SECRET?.trim() || process.env.AUTH_SECRET?.trim();
+  if (!secret) return false;
+
+  const authHeader = request.headers.get("authorization") || "";
+  if (!authHeader.startsWith("Bearer ")) return false;
+
+  const token = authHeader.slice(7).trim();
+  if (!token) return false;
+
+  const a = createHash("sha256").update(token).digest();
+  const b = createHash("sha256").update(secret).digest();
+  return timingSafeEqual(a, b);
+}
+
+function isPublicHttpsUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export async function POST(request: Request) {
+  if (!isAuthorizedByBearer(request)) {
+    const auth = await requireAdmin();
+    if ("errorResponse" in auth) return auth.errorResponse;
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const payload = body as {
+    type?: unknown;
+    caption?: unknown;
+    imageUrl?: unknown;
+    imageUrls?: unknown;
+    videoUrl?: unknown;
+    coverUrl?: unknown;
+  };
+
+  const caption =
+    typeof payload.caption === "string" ? payload.caption.trim() : undefined;
+
+  try {
+    if (payload.type === "image") {
+      if (!isPublicHttpsUrl(payload.imageUrl)) {
+        return NextResponse.json(
+          { error: "imageUrl must be a valid public https:// URL." },
+          { status: 400 }
+        );
+      }
+      const result = await publishInstagramImage({
+        imageUrl: payload.imageUrl.trim(),
+        caption,
+      });
+      return NextResponse.json({ ok: true, type: "image", ...result });
+    }
+
+    if (payload.type === "carousel") {
+      if (
+        !Array.isArray(payload.imageUrls) ||
+        payload.imageUrls.length < 2 ||
+        payload.imageUrls.length > 10 ||
+        !payload.imageUrls.every(isPublicHttpsUrl)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "imageUrls must be an array of 2 to 10 valid public https:// URLs.",
+          },
+          { status: 400 }
+        );
+      }
+      const result = await publishInstagramCarousel({
+        imageUrls: payload.imageUrls.map((u) => u.trim()),
+        caption,
+      });
+      return NextResponse.json({ ok: true, type: "carousel", ...result });
+    }
+
+    if (payload.type === "reel") {
+      if (!isPublicHttpsUrl(payload.videoUrl)) {
+        return NextResponse.json(
+          { error: "videoUrl must be a valid public https:// URL." },
+          { status: 400 }
+        );
+      }
+      const coverUrl = isPublicHttpsUrl(payload.coverUrl)
+        ? payload.coverUrl.trim()
+        : undefined;
+      const result = await publishInstagramReel({
+        videoUrl: payload.videoUrl.trim(),
+        caption,
+        coverUrl,
+      });
+      return NextResponse.json({ ok: true, type: "reel", ...result });
+    }
+
+    return NextResponse.json(
+      { error: "type must be one of: image, carousel, reel." },
+      { status: 400 }
+    );
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to publish to Instagram.";
+    return NextResponse.json({ error: message }, { status: 502 });
+  }
+}
