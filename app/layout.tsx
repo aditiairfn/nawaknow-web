@@ -32,6 +32,14 @@ const apfelGrotezk = localFont({
   display: "swap",
 });
 
+const switzer = localFont({
+  src: "../public/fonts/Switzer-Variable.woff2",
+  weight: "100 900",
+  style: "normal",
+  variable: "--font-switzer",
+  display: "swap",
+});
+
 const siteUrl =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") ||
   (process.env.VERCEL_URL
@@ -75,24 +83,8 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={`${apfelGrotezk.variable} dark h-full antialiased`}
+      className={`${apfelGrotezk.variable} ${switzer.variable} dark h-full antialiased`}
     >
-      <head>
-        <link
-          rel="preconnect"
-          href="https://api.fontshare.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="preconnect"
-          href="https://cdn.fontshare.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="stylesheet"
-          href="https://api.fontshare.com/v2/css?f[]=switzer@400,401,500,501,600,601,700,701,800,801&display=swap"
-        />
-      </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         {adsenseClientId ? (
           <Script

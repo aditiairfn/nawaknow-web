@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Switzer", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-heading), "Switzer", ui-sans-serif, sans-serif;
-  --font-serif: var(--font-subbrand), "Switzer", ui-sans-serif, sans-serif;
+  --font-sans: var(--font-switzer), "Switzer", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-heading), var(--font-switzer), "Switzer", ui-sans-serif, sans-serif;
+  --font-serif: var(--font-subbrand), var(--font-switzer), "Switzer", ui-sans-serif, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-nawa-night: #0C0F0A;
   --color-nawa-day: #F7FFF7;
