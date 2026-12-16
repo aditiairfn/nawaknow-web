@@ -5,6 +5,40 @@ const SPOTIFY_TOP50_ID_EMBED =
 const APPLE_TOP25_ID_URL =
   "https://rss.marketingtools.apple.com/api/v2/id/music/most-played/25/songs.json";
 
+export function getWeeklyChartPeriodLabel(now = new Date()): string {
+  const jakartaNow = new Date(
+    now.toLocaleString("en-US", { timeZone: "Asia/Jakarta" })
+  );
+  const day = jakartaNow.getDay(); // 0 = Sun, 1 = Mon, ...
+  const diffToMon = day === 0 ? -6 : 1 - day;
+  const monday = new Date(jakartaNow);
+  monday.setDate(jakartaNow.getDate() + diffToMon);
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  const months = [
+    "JAN",
+    "FEB",
+    "MAR",
+    "APR",
+    "MEI",
+    "JUN",
+    "JUL",
+    "AGU",
+    "SEP",
+    "OKT",
+    "NOV",
+    "DES",
+  ];
+  const m1 = months[monday.getMonth()];
+  const m2 = months[sunday.getMonth()];
+  const y2 = sunday.getFullYear();
+  if (m1 === m2) {
+    return `${monday.getDate()}–${sunday.getDate()} ${m2} ${y2}`;
+  }
+  return `${monday.getDate()} ${m1}–${sunday.getDate()} ${m2} ${y2}`;
+}
+
 async function fetchSpotifyTrackThumb(
   uri: string,
   fresh = false
@@ -16,7 +50,7 @@ async function fetchSpotifyTrackThumb(
       `https://open.spotify.com/track/${trackId}`
     )}`;
     const res = await fetch(oembedUrl, {
-      ...(fresh ? { cache: "no-store" as const } : { next: { revalidate: 3600 } }),
+      ...(fresh ? { cache: "no-store" as const } : { next: { revalidate: 21600 } }),
       signal: AbortSignal.timeout(5_000),
     });
     if (!res.ok) return "";
@@ -33,18 +67,18 @@ async function fetchSpotifyTrackThumb(
 export async function fetchSpotifyTop5(fresh = false): Promise<ChartEntry[]> {
   const res = await fetch(SPOTIFY_TOP50_ID_EMBED, {
     headers: { "User-Agent": "Mozilla/5.0" },
-    ...(fresh ? { cache: "no-store" as const } : { next: { revalidate: 1800 } }),
+    ...(fresh ? { cache: "no-store" as const } : { next: { revalidate: 21600 } }),
     signal: AbortSignal.timeout(8_000),
   });
   if (!res.ok) {
-    throw new Error(`Spotify embed HTTP ${res.status}`);
+    throw new Error(`Sumber Spotify tidak terbaca (HTTP ${res.status})`);
   }
   const html = await res.text();
   const nextDataMatch = html.match(
     /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/
   );
   if (!nextDataMatch) {
-    throw new Error("Gagal membaca data Spotify Top 50 Indonesia.");
+    throw new Error("Sumber Spotify tidak terbaca");
   }
 
   const parsed = JSON.parse(nextDataMatch[1]) as {
@@ -68,7 +102,7 @@ export async function fetchSpotifyTop5(fresh = false): Promise<ChartEntry[]> {
   const tracks =
     parsed.props?.pageProps?.state?.data?.entity?.trackList?.slice(0, 5) || [];
   if (tracks.length === 0) {
-    throw new Error("Daftar lagu Spotify Top 50 Indonesia kosong.");
+    throw new Error("Sumber Spotify tidak terbaca");
   }
 
   const thumbs = await Promise.all(
@@ -88,7 +122,7 @@ export async function fetchSpotifyTop5(fresh = false): Promise<ChartEntry[]> {
 
 export async function fetchAppleTop5(fresh = false): Promise<ChartEntry[]> {
   const res = await fetch(APPLE_TOP25_ID_URL, {
-    ...(fresh ? { cache: "no-store" as const } : { next: { revalidate: 1800 } }),
+    ...(fresh ? { cache: "no-store" as const } : { next: { revalidate: 21600 } }),
     signal: AbortSignal.timeout(8_000),
   });
   if (!res.ok) {
