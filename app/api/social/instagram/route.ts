@@ -4,6 +4,10 @@ import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/auth/session";
 import {
+  isStudioDryRunActive,
+  parseDryRunScenario,
+} from "@/lib/studio/dry-run";
+import {
   type InstagramUserTag,
   publishFacebookPageCarousel,
   publishFacebookPageImage,
@@ -52,6 +56,21 @@ async function cleanupTempBlobs(urls: string[]) {
 }
 
 export async function POST(request: Request) {
+  let dryRun = false;
+  try {
+    dryRun = isStudioDryRunActive();
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "STUDIO_DRY_RUN tidak boleh aktif di production.",
+      },
+      { status: 500 }
+    );
+  }
+
   if (!isAuthorizedByBearer(request)) {
     const auth = await requireAdmin();
     if ("errorResponse" in auth) return auth.errorResponse;
@@ -97,6 +116,7 @@ function sanitizeUserTags(raw: unknown): InstagramUserTag[] | undefined {
     videoUrl?: unknown;
     coverUrl?: unknown;
     alsoPostToFacebook?: unknown;
+    targets?: { instagram?: unknown; facebook?: unknown };
     userTags?: unknown;
     slideTags?: unknown;
   };
@@ -104,21 +124,151 @@ function sanitizeUserTags(raw: unknown): InstagramUserTag[] | undefined {
   const caption =
     typeof payload.caption === "string" ? payload.caption.trim() : undefined;
   const alsoPostToFacebook = payload.alsoPostToFacebook === true;
+  const targetInstagram =
+    payload.targets && typeof payload.targets.instagram === "boolean"
+      ? payload.targets.instagram
+      : true;
+  const targetFacebook =
+    payload.targets && typeof payload.targets.facebook === "boolean"
+      ? payload.targets.facebook
+      : alsoPostToFacebook;
 
-  const tryPublishFacebook = async (
-    fn: () => Promise<{ postId: string }>
-  ): Promise<{ fbOk?: boolean; fbPostId?: string; fbError?: string }> => {
-    if (!alsoPostToFacebook) return {};
-    try {
-      const fb = await fn();
-      return { fbOk: true, fbPostId: fb.postId };
-    } catch (err) {
-      return {
-        fbOk: false,
-        fbError:
-          err instanceof Error ? err.message : "Gagal post ke Facebook Page.",
-      };
+  if (!targetInstagram && !targetFacebook) {
+    return NextResponse.json(
+      { error: "Pilih minimal satu tujuan posting (Instagram atau Facebook Page)." },
+      { status: 400 }
+    );
+  }
+
+  const publishTargets = async (
+    igFn: () => Promise<{ mediaId: string }>,
+    fbFn: () => Promise<{ postId: string }>,
+    blobUrls: string[]
+  ) => {
+    if (dryRun) {
+      const scenario = parseDryRunScenario(caption);
+      if (scenario === "total_fail") {
+        return NextResponse.json(
+          {
+            ok: false,
+            dryRun: true,
+            igOk: targetInstagram ? false : undefined,
+            igError: targetInstagram
+              ? "Simulasi gagal Instagram ([uji-gagal-total])."
+              : undefined,
+            fbOk: targetFacebook ? false : undefined,
+            fbError: targetFacebook
+              ? "Simulasi gagal Facebook Page ([uji-gagal-total])."
+              : undefined,
+            error: "Simulasi gagal total ([uji-gagal-total]).",
+          },
+          { status: 502 }
+        );
+      }
+
+      const igOk =
+        targetInstagram && scenario !== "ig_fail";
+      const igError =
+        targetInstagram && scenario === "ig_fail"
+          ? "Simulasi gagal Instagram ([uji-ig-gagal])."
+          : undefined;
+      const fbOk =
+        targetFacebook && scenario !== "fb_fail";
+      const fbError =
+        targetFacebook && scenario === "fb_fail"
+          ? "Simulasi gagal Facebook Page ([uji-fb-gagal])."
+          : undefined;
+
+      const anySucceeded = (targetInstagram && igOk) || (targetFacebook && fbOk);
+      if (!anySucceeded) {
+        return NextResponse.json(
+          {
+            ok: false,
+            dryRun: true,
+            igOk: targetInstagram ? false : undefined,
+            igError,
+            fbOk: targetFacebook ? false : undefined,
+            fbError,
+            error: igError || fbError || "Simulasi gagal.",
+          },
+          { status: 502 }
+        );
+      }
+
+      return NextResponse.json({
+        ok: true,
+        dryRun: true,
+        type: payload.type,
+        mediaId: igOk ? `dryrun-ig-${Date.now()}` : undefined,
+        igOk: targetInstagram ? igOk : undefined,
+        igError,
+        fbOk: targetFacebook ? fbOk : undefined,
+        fbPostId: fbOk ? `dryrun-fb-${Date.now()}` : undefined,
+        fbError,
+      });
     }
+
+    let igOk = false;
+    let mediaId: string | undefined;
+    let igError: string | undefined;
+    let fbOk = false;
+    let fbPostId: string | undefined;
+    let fbError: string | undefined;
+
+    if (targetInstagram) {
+      try {
+        const res = await igFn();
+        igOk = true;
+        mediaId = res.mediaId;
+      } catch (err) {
+        igError =
+          err instanceof Error ? err.message : "Gagal post ke Instagram.";
+      }
+    }
+
+    if (targetFacebook) {
+      try {
+        const res = await fbFn();
+        fbOk = true;
+        fbPostId = res.postId;
+      } catch (err) {
+        fbError =
+          err instanceof Error ? err.message : "Gagal post ke Facebook Page.";
+      }
+    }
+
+    const allSucceeded =
+      (!targetInstagram || igOk) && (!targetFacebook || fbOk);
+    if (allSucceeded) {
+      await cleanupTempBlobs(blobUrls);
+    }
+
+    const anySucceeded =
+      (targetInstagram && igOk) || (targetFacebook && fbOk);
+    if (!anySucceeded) {
+      return NextResponse.json(
+        {
+          ok: false,
+          igOk: targetInstagram ? false : undefined,
+          igError,
+          fbOk: targetFacebook ? false : undefined,
+          fbError,
+          error: igError || fbError || "Gagal mempublikasikan.",
+        },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      type: payload.type,
+      mediaId,
+      igOk: targetInstagram ? igOk : undefined,
+      igError,
+      fbOk: targetFacebook ? fbOk : undefined,
+      fbPostId,
+      fbError,
+    });
   };
 
   try {
@@ -131,21 +281,11 @@ function sanitizeUserTags(raw: unknown): InstagramUserTag[] | undefined {
       }
       const imageUrl = payload.imageUrl.trim();
       const userTags = sanitizeUserTags(payload.userTags);
-      const result = await publishInstagramImage({
-        imageUrl,
-        caption,
-        userTags,
-      });
-      const fbResult = await tryPublishFacebook(() =>
-        publishFacebookPageImage({ imageUrl, caption })
+      return await publishTargets(
+        () => publishInstagramImage({ imageUrl, caption, userTags }),
+        () => publishFacebookPageImage({ imageUrl, caption }),
+        [imageUrl]
       );
-      await cleanupTempBlobs([imageUrl]);
-      return NextResponse.json({
-        ok: true,
-        type: "image",
-        ...result,
-        ...fbResult,
-      });
     }
 
     if (payload.type === "carousel") {
@@ -167,21 +307,11 @@ function sanitizeUserTags(raw: unknown): InstagramUserTag[] | undefined {
       const slideTags = Array.isArray(payload.slideTags)
         ? payload.slideTags.map((st) => sanitizeUserTags(st) ?? [])
         : undefined;
-      const result = await publishInstagramCarousel({
-        imageUrls,
-        caption,
-        slideTags,
-      });
-      const fbResult = await tryPublishFacebook(() =>
-        publishFacebookPageCarousel({ imageUrls, caption })
+      return await publishTargets(
+        () => publishInstagramCarousel({ imageUrls, caption, slideTags }),
+        () => publishFacebookPageCarousel({ imageUrls, caption }),
+        imageUrls
       );
-      await cleanupTempBlobs(imageUrls);
-      return NextResponse.json({
-        ok: true,
-        type: "carousel",
-        ...result,
-        ...fbResult,
-      });
     }
 
     if (payload.type === "reel") {
@@ -195,21 +325,11 @@ function sanitizeUserTags(raw: unknown): InstagramUserTag[] | undefined {
       const coverUrl = isPublicHttpsUrl(payload.coverUrl)
         ? payload.coverUrl.trim()
         : undefined;
-      const result = await publishInstagramReel({
-        videoUrl,
-        caption,
-        coverUrl,
-      });
-      const fbResult = await tryPublishFacebook(() =>
-        publishFacebookPageVideo({ videoUrl, caption })
+      return await publishTargets(
+        () => publishInstagramReel({ videoUrl, caption, coverUrl }),
+        () => publishFacebookPageVideo({ videoUrl, caption }),
+        coverUrl ? [videoUrl, coverUrl] : [videoUrl]
       );
-      await cleanupTempBlobs(coverUrl ? [videoUrl, coverUrl] : [videoUrl]);
-      return NextResponse.json({
-        ok: true,
-        type: "reel",
-        ...result,
-        ...fbResult,
-      });
     }
 
     return NextResponse.json(

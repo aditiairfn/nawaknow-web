@@ -3,6 +3,7 @@ import { del } from "@vercel/blob";
 import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/auth/session";
+import { isStudioDryRunActive } from "@/lib/studio/dry-run";
 
 export interface ScheduledPostItem {
   id: string;
@@ -53,9 +54,43 @@ async function cleanupBlobs(urls: string[]) {
   }
 }
 
+const globalForDryRun = globalThis as unknown as {
+  __nawaDryRunScheduleStore?: ScheduledPostItem[];
+};
+function getDryRunScheduleStore(): ScheduledPostItem[] {
+  if (!globalForDryRun.__nawaDryRunScheduleStore) {
+    globalForDryRun.__nawaDryRunScheduleStore = [];
+  }
+  return globalForDryRun.__nawaDryRunScheduleStore;
+}
+
 export async function GET() {
+  let dryRun = false;
+  try {
+    dryRun = isStudioDryRunActive();
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "STUDIO_DRY_RUN tidak boleh aktif di production.",
+      },
+      { status: 500 }
+    );
+  }
+
   const auth = await requireAdmin();
   if ("errorResponse" in auth) return auth.errorResponse;
+
+  if (dryRun) {
+    return NextResponse.json({
+      ok: true,
+      dryRun: true,
+      configured: true,
+      items: getDryRunScheduleStore(),
+    });
+  }
 
   const { url, secret } = getWebhookConfig();
   if (!url) {
@@ -106,8 +141,71 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  let dryRun = false;
+  try {
+    dryRun = isStudioDryRunActive();
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "STUDIO_DRY_RUN tidak boleh aktif di production.",
+      },
+      { status: 500 }
+    );
+  }
+
   const auth = await requireAdmin();
   if ("errorResponse" in auth) return auth.errorResponse;
+
+  if (dryRun) {
+    let body: {
+      scheduledAt?: string;
+      title?: string;
+      template?: string;
+      payload?: Record<string, unknown>;
+    };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    }
+    const scheduledDate = new Date(body.scheduledAt || "");
+    if (Number.isNaN(scheduledDate.getTime())) {
+      return NextResponse.json(
+        { error: "scheduledAt tidak valid." },
+        { status: 400 }
+      );
+    }
+    const payloadObj = body.payload || {};
+    const mediaUrls: string[] = [];
+    if (typeof payloadObj.imageUrl === "string") mediaUrls.push(payloadObj.imageUrl);
+    if (Array.isArray(payloadObj.imageUrls)) {
+      for (const u of payloadObj.imageUrls) {
+        if (typeof u === "string") mediaUrls.push(u);
+      }
+    }
+    if (typeof payloadObj.videoUrl === "string") mediaUrls.push(payloadObj.videoUrl);
+    const id = `dryrun-sched-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    getDryRunScheduleStore().push({
+      id,
+      scheduledAt: scheduledDate.toISOString(),
+      status: "PENDING",
+      title: typeof body.title === "string" ? body.title.trim() : "Post Studio",
+      template: typeof body.template === "string" ? body.template : "carousel",
+      type: typeof payloadObj.type === "string" ? payloadObj.type : "image",
+      alsoPostToFacebook: payloadObj.alsoPostToFacebook === true,
+      mediaUrls,
+      createdAt: new Date().toISOString(),
+    });
+    return NextResponse.json({
+      ok: true,
+      dryRun: true,
+      id,
+      scheduledAt: scheduledDate.toISOString(),
+    });
+  }
 
   const { url, secret } = getWebhookConfig();
   if (!url) {
@@ -209,8 +307,35 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  let dryRun = false;
+  try {
+    dryRun = isStudioDryRunActive();
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "STUDIO_DRY_RUN tidak boleh aktif di production.",
+      },
+      { status: 500 }
+    );
+  }
+
   const auth = await requireAdmin();
   if ("errorResponse" in auth) return auth.errorResponse;
+
+  if (dryRun) {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id")?.trim() || "";
+    if (!id) {
+      return NextResponse.json({ error: "id wajib diisi." }, { status: 400 });
+    }
+    const store = getDryRunScheduleStore();
+    const idx = store.findIndex((item) => item.id === id);
+    if (idx !== -1) store.splice(idx, 1);
+    return NextResponse.json({ ok: true, dryRun: true, id });
+  }
 
   const { url, secret } = getWebhookConfig();
   if (!url) {

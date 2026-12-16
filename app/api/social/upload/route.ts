@@ -2,9 +2,41 @@ import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/auth/session";
+import { isStudioDryRunActive } from "@/lib/studio/dry-run";
 
 export async function POST(request: Request) {
-  const body = (await request.json()) as HandleUploadBody;
+  let dryRun = false;
+  try {
+    dryRun = isStudioDryRunActive();
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "STUDIO_DRY_RUN tidak boleh aktif di production.",
+      },
+      { status: 500 }
+    );
+  }
+
+  const body = (await request.json()) as HandleUploadBody & {
+    dryRunFilename?: string;
+  };
+
+  if (dryRun) {
+    const auth = await requireAdmin();
+    if ("errorResponse" in auth) return auth.errorResponse;
+    const safeName = (body.dryRunFilename || `dryrun-${Date.now()}.jpg`).replace(
+      /[^a-zA-Z0-9._/-]/g,
+      "-"
+    );
+    return NextResponse.json({
+      ok: true,
+      dryRun: true,
+      url: `https://dry-run.local/${safeName}`,
+    });
+  }
 
   try {
     const jsonResponse = await handleUpload({

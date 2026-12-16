@@ -55,6 +55,7 @@ import { Button } from "@/components/ui/button";
 
 interface StudioWorkspaceProps {
   articles: MusicFeedItem[];
+  dryRun?: boolean;
 }
 
 const TEMPLATE_OPTIONS: {
@@ -509,7 +510,10 @@ function FitArtboard({
   );
 }
 
-export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
+export function StudioWorkspace({
+  articles,
+  dryRun = false,
+}: StudioWorkspaceProps) {
   const [feedArticles, setFeedArticles] = useState<MusicFeedItem[]>(articles);
   const [refreshingFeed, setRefreshingFeed] = useState(false);
   const initialArticle = articles[0];
@@ -615,7 +619,18 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const [renderProgress, setRenderProgress] = useState<number | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [postingIg, setPostingIg] = useState(false);
-  const [alsoPostToFacebook, setAlsoPostToFacebook] = useState(false);
+  const postingLockRef = useRef(false);
+  const [targetInstagram, setTargetInstagram] = useState(true);
+  const [targetFacebook, setTargetFacebook] = useState(false);
+  const alsoPostToFacebook = targetFacebook;
+  const [postMenuOpen, setPostMenuOpen] = useState(false);
+  const postMenuFirstItemRef = useRef<HTMLButtonElement | null>(null);
+  const postMenuSecondItemRef = useRef<HTMLButtonElement | null>(null);
+  const [postTargetResults, setPostTargetResults] = useState<{
+    instagram?: { ok: boolean; message: string };
+    facebook?: { ok: boolean; message: string };
+    lastBody?: Record<string, unknown>;
+  } | null>(null);
   const [multiPreviewMode, setMultiPreviewMode] = useState<"single" | "grid">(
     "single"
   );
@@ -1774,6 +1789,54 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     };
   }, []);
 
+  const flushDraftStorage = () => {
+    try {
+      localStorage.setItem(
+        "nawa-studio-draft-v1",
+        JSON.stringify({
+          selectedId,
+          draft,
+          releaseSlides,
+          activeReleaseIndex,
+          paletteId: palette.id,
+        })
+      );
+    } catch {
+      // ignore quota errors
+    }
+  };
+
+  useEffect(() => {
+    const onBeforeUnload = () => {
+      if (hydratedStorageRef.current) flushDraftStorage();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  });
+
+  const uploadMedia = async (pathname: string, blob: Blob) => {
+    if (dryRun) {
+      const res = await fetch("/api/social/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dryRunFilename: pathname }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        url?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.url) {
+        throw new Error(data.error || "Gagal simulasi upload media.");
+      }
+      return { url: data.url };
+    }
+    return upload(pathname, blob, {
+      access: "public",
+      handleUploadUrl: "/api/social/upload",
+    });
+  };
+
   const prepareInstagramPublishBody = async (): Promise<
     Record<string, unknown>
   > => {
@@ -1809,10 +1872,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       const ts = Date.now();
       const uploads = await Promise.all(
         blobs.map((b, idx) =>
-          upload(`ig-studio/${ts}-slide-${idx + 1}.jpg`, b!, {
-            access: "public",
-            handleUploadUrl: "/api/social/upload",
-          })
+          uploadMedia(`ig-studio/${ts}-slide-${idx + 1}.jpg`, b!)
         )
       );
       return slideCount === 1
@@ -1842,13 +1902,9 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         const blob = await canvasToJpegBlob(releaseRef.current);
         if (!blob) throw new Error("Gagal merender gambar.");
 
-        const uploaded = await upload(
+        const uploaded = await uploadMedia(
           `ig-studio/${Date.now()}-${isEventMode ? "event" : "release"}.jpg`,
-          blob,
-          {
-            access: "public",
-            handleUploadUrl: "/api/social/upload",
-          }
+          blob
         );
         const singleTags = parseIgTagList(multiSlides[0]?.igTag);
         return {
@@ -1876,13 +1932,9 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         if (!blob) {
           throw new Error(`Gagal merender slide ${i + 1}.`);
         }
-        const uploaded = await upload(
+        const uploaded = await uploadMedia(
           `ig-studio/${ts}-${isEventMode ? "event" : "release"}-${i + 1}.jpg`,
-          blob,
-          {
-            access: "public",
-            handleUploadUrl: "/api/social/upload",
-          }
+          blob
         );
         uploadedUrls.push(uploaded.url);
       }
@@ -1903,10 +1955,10 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       const blob = await canvasToJpegBlob(releaseRef.current);
       if (!blob) throw new Error("Gagal merender poster chart.");
 
-      const uploaded = await upload(`ig-studio/${Date.now()}-chart.jpg`, blob, {
-        access: "public",
-        handleUploadUrl: "/api/social/upload",
-      });
+      const uploaded = await uploadMedia(
+        `ig-studio/${Date.now()}-chart.jpg`,
+        blob
+      );
       return {
         type: "image",
         imageUrl: uploaded.url,
@@ -1922,10 +1974,10 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       const blob = await canvasToJpegBlob(releaseRef.current);
       if (!blob) throw new Error("Gagal merender gambar quote.");
 
-      const uploaded = await upload(`ig-studio/${Date.now()}-quote.jpg`, blob, {
-        access: "public",
-        handleUploadUrl: "/api/social/upload",
-      });
+      const uploaded = await uploadMedia(
+        `ig-studio/${Date.now()}-quote.jpg`,
+        blob
+      );
       return {
         type: "image",
         imageUrl: uploaded.url,
@@ -1942,13 +1994,9 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     if (!rendered) throw new Error("Gagal merender video Reels.");
 
     setIgPostStatus("Mengupload video Reels...");
-    const uploaded = await upload(
+    const uploaded = await uploadMedia(
       `ig-studio/${Date.now()}-reels.${rendered.ext}`,
-      rendered.blob,
-      {
-        access: "public",
-        handleUploadUrl: "/api/social/upload",
-      }
+      rendered.blob
     );
     return {
       type: "reel",
@@ -1970,59 +2018,131 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     }
   };
 
-  const handlePostToInstagram = async () => {
-    if (postingIg) return;
+  const handlePostToInstagram = async (retryOnly?: "instagram" | "facebook") => {
+    if (postingLockRef.current || postingIg) return;
+    postingLockRef.current = true;
+    flushDraftStorage();
     setPostingIg(true);
     setIgPostResult(null);
+    if (!retryOnly) {
+      setPostTargetResults(null);
+    }
+
+    const useIg = retryOnly ? retryOnly === "instagram" : targetInstagram;
+    const useFb = retryOnly ? retryOnly === "facebook" : targetFacebook;
 
     try {
-      const body = await prepareInstagramPublishBody();
+      const body =
+        retryOnly && postTargetResults?.lastBody
+          ? { ...postTargetResults.lastBody, caption: draft.caption }
+          : await prepareInstagramPublishBody();
 
       setIgPostStatus(
-        alsoPostToFacebook
+        useIg && useFb
           ? "Mempublikasikan ke IG & FB Page..."
-          : "Mempublikasikan ke @nawaknow..."
+          : useFb
+            ? "Mempublikasikan ke Facebook Page..."
+            : "Mempublikasikan ke @nawaknow..."
       );
       const res = await fetch("/api/social/instagram", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, alsoPostToFacebook }),
+        body: JSON.stringify({
+          ...body,
+          alsoPostToFacebook: useFb,
+          targets: { instagram: useIg, facebook: useFb },
+        }),
       });
 
       const data = (await res.json()) as {
         ok?: boolean;
         mediaId?: string;
+        igOk?: boolean;
+        igError?: string;
         fbOk?: boolean;
         fbPostId?: string;
         fbError?: string;
         error?: string;
       };
 
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Gagal mempublikasikan ke Instagram.");
+      const igSucceeded = useIg && (data.igOk ?? (res.ok && data.ok === true));
+      const fbSucceeded = useFb && data.fbOk === true;
+
+      const nextTargetResults = {
+        instagram: useIg
+          ? igSucceeded
+            ? {
+                ok: true,
+                message: `@nawaknow (ID: ${data.mediaId || "-"})`,
+              }
+            : {
+                ok: false,
+                message:
+                  data.igError ||
+                  data.error ||
+                  "Gagal mempublikasikan ke Instagram.",
+              }
+          : postTargetResults?.instagram,
+        facebook: useFb
+          ? fbSucceeded
+            ? {
+                ok: true,
+                message: `Facebook Page (ID: ${data.fbPostId || "-"})`,
+              }
+            : {
+                ok: false,
+                message:
+                  data.fbError ||
+                  data.error ||
+                  "Gagal mempublikasikan ke Facebook Page.",
+              }
+          : postTargetResults?.facebook,
+        lastBody: body,
+      };
+      setPostTargetResults(nextTargetResults);
+
+      if (!res.ok || (!igSucceeded && !fbSucceeded)) {
+        throw new Error(
+          data.igError ||
+            data.fbError ||
+            data.error ||
+            "Gagal mempublikasikan."
+        );
       }
 
-      markCurrentSelectionDone();
-      const igLabel = `@nawaknow (ID: ${data.mediaId || "-"})`;
-      let successMessage = `Berhasil tayang di ${igLabel}!`;
-      if (alsoPostToFacebook) {
-        if (data.fbOk) {
-          successMessage = `Berhasil tayang di ${igLabel} & FB Page (ID: ${data.fbPostId || "-"})!`;
-        } else {
-          successMessage = `Tayang di ${igLabel}, tapi FB Page gagal: ${data.fbError || "cek FB_PAGE_ID / permission pages_manage_posts."}`;
-        }
+      if (igSucceeded || fbSucceeded) {
+        markCurrentSelectionDone();
       }
+
+      const allSucceeded =
+        (!useIg || igSucceeded) && (!useFb || fbSucceeded);
+      let summaryMessage = "";
+      if (useIg && useFb) {
+        if (allSucceeded) {
+          summaryMessage = `Berhasil tayang di @nawaknow (ID: ${data.mediaId || "-"}) & FB Page (ID: ${data.fbPostId || "-"})!`;
+        } else if (igSucceeded && !fbSucceeded) {
+          summaryMessage = `Tayang di @nawaknow, tapi FB Page gagal: ${data.fbError || "cek permission FB Page."}`;
+        } else if (!igSucceeded && fbSucceeded) {
+          summaryMessage = `Tayang di FB Page, tapi Instagram gagal: ${data.igError || "cek akun Instagram."}`;
+        }
+      } else if (useIg) {
+        summaryMessage = `Berhasil tayang di @nawaknow (ID: ${data.mediaId || "-"})!`;
+      } else if (useFb) {
+        summaryMessage = `Berhasil tayang di FB Page (ID: ${data.fbPostId || "-"})!`;
+      }
+
       setIgPostResult({
-        ok: true,
-        message: successMessage,
+        ok: allSucceeded,
+        message: summaryMessage,
       });
     } catch (err) {
       setIgPostResult({
         ok: false,
         message:
-          err instanceof Error ? err.message : "Gagal posting ke Instagram.",
+          err instanceof Error ? err.message : "Gagal posting ke media sosial.",
       });
     } finally {
+      postingLockRef.current = false;
       setPostingIg(false);
       setIgPostStatus("");
       setRenderProgress(null);
@@ -2127,6 +2247,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
           err instanceof Error ? err.message : "Gagal menjadwalkan posting.",
       });
     } finally {
+      postingLockRef.current = false;
       setPostingIg(false);
       setIgPostStatus("");
       setRenderProgress(null);
@@ -2296,6 +2417,11 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
               <span className="font-heading text-sm font-bold tracking-tight text-white">
                 Nawaknow Studio
               </span>
+              {dryRun && (
+                <span className="inline-flex items-center gap-1 border border-amber-400/50 bg-amber-400/15 px-2 py-0.5 text-[11px] font-bold tracking-wide text-amber-300">
+                  MODE UJI — tidak ada yang dikirim
+                </span>
+              )}
               {scheduleQueue.some((i) => i.status === "PENDING") && (
                 <span className="inline-flex items-center gap-1 bg-[#B9F005]/15 px-2 py-0.5 text-[11px] font-medium text-[#B9F005]">
                   <CalendarClock className="h-3 w-3" />
@@ -5343,174 +5469,391 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
             )}
             </div>
 
-            {/* Publish & Schedule Dock (pinned shrink-0 footer, aligned height h-8, clean CTA) */}
-            <div className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 bg-[#0C0F0A] px-3 py-2">
-              <div className="flex items-center gap-2">
-                <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 bg-white/[0.06] px-2.5 text-xs font-medium text-white/85 transition hover:bg-white/10">
-                  <input
-                    type="checkbox"
-                    checked={alsoPostToFacebook}
-                    disabled={postingIg}
-                    onChange={(e) => setAlsoPostToFacebook(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-[#FF8E72]"
-                  />
-                  <span>+ FB Page</span>
-                </label>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={postingIg}
-                  onClick={() => {
-                    setNowMs(Date.now());
-                    setScheduleOpen((v) => !v);
-                  }}
-                  className={`h-8 rounded-none px-3 text-xs font-medium ${
-                    scheduleOpen
-                      ? "bg-[#B9F005] text-[#0C0F0A] hover:bg-[#B9F005]/90"
-                      : "bg-white/[0.06] text-white/85 hover:bg-white/10 hover:text-white"
-                  }`}
-                >
-                  <CalendarClock className="mr-1.5 h-3.5 w-3.5" />
-                  Jadwalkan
-                </Button>
-              </div>
-              <Button
-                size="sm"
-                disabled={
-                  postingIg ||
-                  (draft.template === "reels" &&
-                    (!videoFileUrl || renderProgress !== null))
-                }
-                onClick={() => setPostConfirmOpen(true)}
-                className="h-8 cursor-pointer rounded-none bg-[#FF8E72] px-4 text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
-              >
-                {postingIg ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Send className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                {postingIg ? igPostStatus || "Posting..." : "Post ke Instagram"}
-              </Button>
-            </div>
+            {/* Publish & Schedule Dock (Buffer-style target chips + coral split button) */}
+            {(() => {
+              const postDisabledReason = postingIg
+                ? igPostStatus || "Sedang memproses..."
+                : !selectedId &&
+                    (draft.template === "carousel" ||
+                      ((draft.template === "release" ||
+                        draft.template === "event") &&
+                        multiSlides.length === 0))
+                  ? "Pilih artikel terlebih dahulu"
+                  : draft.template === "carousel" &&
+                      !draft.coverHeadline.trim()
+                    ? "Isi headline slide terlebih dahulu"
+                    : draft.template === "release" &&
+                        !draft.releaseLead.trim()
+                      ? "Isi teks rilis terlebih dahulu"
+                      : draft.template === "event" &&
+                          !(draft.eventTitle ?? "").trim() &&
+                          !multiSlides.some((s) =>
+                            Boolean((s.eventTitle ?? "").trim())
+                          )
+                        ? "Isi judul event terlebih dahulu"
+                        : draft.template === "quote" &&
+                            !(draft.quoteText ?? "").trim()
+                          ? "Isi kutipan terlebih dahulu"
+                          : draft.template === "reels" && !videoFileUrl
+                            ? "Pilih atau upload video Reels terlebih dahulu"
+                            : draft.template === "reels" &&
+                                renderProgress !== null
+                              ? "Sedang merender video..."
+                              : !draft.caption.trim()
+                                ? "Isi caption terlebih dahulu"
+                                : null;
 
-            {postConfirmOpen && !postingIg && (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 bg-[#161A12] px-3 py-2.5">
-                <div className="min-w-0 flex-1 text-xs text-white/85">
-                  <span className="font-semibold text-white">
-                    Konfirmasi post ke @nawaknow
-                  </span>
-                  {alsoPostToFacebook ? " + Facebook Page" : ""} ·{" "}
-                  <span className="text-white/70">
-                    {draft.caption.trim().slice(0, 72) || "(tanpa caption)"}
-                    {draft.caption.trim().length > 72 ? "..." : ""}
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setPostConfirmOpen(false)}
-                    className="cursor-pointer bg-white/[0.08] px-2.5 py-1 text-xs font-medium text-white/80 hover:bg-white/15"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPostConfirmOpen(false);
-                      void handlePostToInstagram();
-                    }}
-                    className="cursor-pointer bg-[#FF8E72] px-3 py-1 text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
-                  >
-                    Ya, post sekarang
-                  </button>
-                </div>
-              </div>
-            )}
+              const targetSummaryLabel =
+                targetInstagram && targetFacebook
+                  ? "Instagram (@nawaknow) + Facebook Page"
+                  : targetFacebook
+                    ? "Facebook Page"
+                    : "Instagram (@nawaknow)";
 
-            {scheduleOpen && (
-              <div className="mt-3 border border-[#B9F005]/30 bg-[#0C0F0A] p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="flex items-center gap-1.5 text-xs font-semibold text-[#B9F005]">
-                      <Clock className="h-3.5 w-3.5" />
-                      Jadwalkan Tayang
-                    </span>
-                    <input
-                      type="datetime-local"
-                      value={scheduledAtInput}
-                      disabled={postingIg}
-                      onChange={(e) => setScheduledAtInput(e.target.value)}
-                      className="border border-white/15 bg-[#11140E] px-2.5 py-1 text-xs text-white focus:border-[#B9F005] focus:outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        { id: "plus1h", label: "+1 Jam" },
-                        { id: "plus3h", label: "+3 Jam" },
-                        { id: "tmr12", label: "Besok 12:00" },
-                        { id: "tmr19", label: "Besok 19:00" },
-                      ] as const
-                    ).map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        disabled={postingIg}
-                        onClick={() => applySchedulePreset(preset.id)}
-                        className="border border-white/15 px-2 py-1 text-[10px] text-white/75 transition hover:border-[#B9F005] hover:text-[#B9F005]"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                    <Button
-                      size="sm"
-                      disabled={postingIg || !scheduleConfigured}
-                      onClick={handleScheduleToQueue}
-                      className="rounded-none bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
+              const splitButtonLabel = postingIg
+                ? igPostStatus || "Posting..."
+                : targetInstagram && targetFacebook
+                  ? "Post ke IG & FB Page"
+                  : targetFacebook
+                    ? "Post ke Facebook Page"
+                    : "Post ke Instagram";
+
+              const slideSummaryLabel =
+                draft.template === "carousel"
+                  ? `${draft.carouselSlideCount ?? 2} slide`
+                  : draft.template === "release" || draft.template === "event"
+                    ? `${multiSlides.length} slide`
+                    : draft.template === "reels"
+                      ? "1 video Reels"
+                      : "1 slide";
+
+              return (
+                <div className="relative mt-2 shrink-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0C0F0A] px-3 py-2">
+                    <div
+                      className="flex flex-wrap items-center gap-1.5"
+                      role="group"
+                      aria-label="Tujuan posting"
                     >
-                      {postingIg ? (
-                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <CalendarClock className="mr-1.5 h-3.5 w-3.5" />
-                      )}
-                      {postingIg ? igPostStatus || "Menyimpan..." : "Masukin Antrean"}
-                    </Button>
-                  </div>
-                </div>
-                {smartFreeSlots.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/15 pt-2">
-                    <span className="text-[10px] font-semibold text-[#B9F005]/90">
-                      Slot Kosong:
-                    </span>
-                    {smartFreeSlots.map((slot) => (
                       <button
-                        key={slot.value}
                         type="button"
                         disabled={postingIg}
-                        onClick={() => setScheduledAtInput(slot.value)}
-                        className={`border px-2 py-0.5 text-[10px] transition ${
-                          scheduledAtInput === slot.value
-                            ? "border-[#B9F005] bg-[#B9F005]/15 text-[#B9F005]"
-                            : "border-white/15 text-white/75 hover:border-[#B9F005]/60 hover:text-white"
+                        aria-pressed={targetInstagram}
+                        onClick={() => {
+                          if (targetInstagram && !targetFacebook) {
+                            notifyFeedback(
+                              false,
+                              "Minimal satu tujuan posting harus aktif."
+                            );
+                            return;
+                          }
+                          setTargetInstagram((v) => !v);
+                        }}
+                        title={
+                          targetInstagram && !targetFacebook
+                            ? "Minimal satu tujuan harus aktif"
+                            : "Toggle tujuan Instagram"
+                        }
+                        className={`inline-flex h-8 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-medium transition ${
+                          targetInstagram
+                            ? "bg-[#B9F005]/15 text-[#B9F005] ring-1 ring-[#B9F005]/50"
+                            : "bg-white/[0.06] text-white/60 hover:bg-white/10 hover:text-white"
                         }`}
                       >
-                        {slot.label}
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            targetInstagram ? "bg-[#B9F005]" : "bg-white/30"
+                          }`}
+                        />
+                        <span>Instagram</span>
                       </button>
-                    ))}
+
+                      <button
+                        type="button"
+                        disabled={postingIg}
+                        aria-pressed={targetFacebook}
+                        onClick={() => {
+                          if (targetFacebook && !targetInstagram) {
+                            notifyFeedback(
+                              false,
+                              "Minimal satu tujuan posting harus aktif."
+                            );
+                            return;
+                          }
+                          setTargetFacebook((v) => !v);
+                        }}
+                        title={
+                          targetFacebook && !targetInstagram
+                            ? "Minimal satu tujuan harus aktif"
+                            : "Toggle tujuan Facebook Page"
+                        }
+                        className={`inline-flex h-8 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-medium transition ${
+                          targetFacebook
+                            ? "bg-[#B9F005]/15 text-[#B9F005] ring-1 ring-[#B9F005]/50"
+                            : "bg-white/[0.06] text-white/60 hover:bg-white/10 hover:text-white"
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            targetFacebook ? "bg-[#B9F005]" : "bg-white/30"
+                          }`}
+                        />
+                        <span>Facebook Page</span>
+                      </button>
+                    </div>
+
+                    <div
+                      className="relative inline-flex items-center"
+                      title={postDisabledReason ?? undefined}
+                    >
+                      <button
+                        type="button"
+                        disabled={postingIg || Boolean(postDisabledReason)}
+                        title={postDisabledReason ?? "Konfirmasi posting sekarang"}
+                        onClick={() => {
+                          setScheduleOpen(false);
+                          setPostMenuOpen(false);
+                          setPostConfirmOpen(true);
+                        }}
+                        className="inline-flex h-8 cursor-pointer items-center bg-[#FF8E72] px-3.5 text-xs font-bold text-[#0C0F0A] transition hover:bg-[#FF8E72]/90 disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        {postingIg ? (
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Send className="mr-1.5 h-3.5 w-3.5" />
+                        )}
+                        <span>{splitButtonLabel}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={postingIg || Boolean(postDisabledReason)}
+                        aria-label="Opsi posting"
+                        aria-haspopup="menu"
+                        aria-expanded={postMenuOpen}
+                        title={postDisabledReason ?? "Pilih Post sekarang atau Jadwalkan"}
+                        onClick={() => setPostMenuOpen((v) => !v)}
+                        onKeyDown={(e) => {
+                          if (e.key === "ArrowDown") {
+                            e.preventDefault();
+                            setPostMenuOpen(true);
+                            window.setTimeout(
+                              () => postMenuFirstItemRef.current?.focus(),
+                              0
+                            );
+                          } else if (e.key === "Escape") {
+                            setPostMenuOpen(false);
+                          }
+                        }}
+                        className="inline-flex h-8 w-7 cursor-pointer items-center justify-center border-l border-[#0C0F0A]/25 bg-[#FF8E72] text-[#0C0F0A] transition hover:bg-[#FF8E72]/90 disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </button>
+
+                      {postMenuOpen && !postingIg && (
+                        <div
+                          role="menu"
+                          aria-label="Menu aksi posting"
+                          className="absolute bottom-full right-0 z-40 mb-1.5 w-44 border border-white/15 bg-[#161A12] p-1 shadow-2xl"
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") {
+                              e.preventDefault();
+                              setPostMenuOpen(false);
+                            } else if (e.key === "ArrowDown") {
+                              e.preventDefault();
+                              if (
+                                document.activeElement ===
+                                postMenuFirstItemRef.current
+                              ) {
+                                postMenuSecondItemRef.current?.focus();
+                              } else {
+                                postMenuFirstItemRef.current?.focus();
+                              }
+                            } else if (e.key === "ArrowUp") {
+                              e.preventDefault();
+                              if (
+                                document.activeElement ===
+                                postMenuSecondItemRef.current
+                              ) {
+                                postMenuFirstItemRef.current?.focus();
+                              } else {
+                                postMenuSecondItemRef.current?.focus();
+                              }
+                            }
+                          }}
+                        >
+                          <button
+                            ref={postMenuFirstItemRef}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setPostMenuOpen(false);
+                              setScheduleOpen(false);
+                              setPostConfirmOpen(true);
+                            }}
+                            className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs font-medium text-white/90 transition hover:bg-white/10 focus:bg-white/10 focus:outline-none"
+                          >
+                            <Send className="h-3.5 w-3.5 text-[#FF8E72]" />
+                            <span>Post sekarang</span>
+                          </button>
+                          <button
+                            ref={postMenuSecondItemRef}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setPostMenuOpen(false);
+                              setPostConfirmOpen(false);
+                              setNowMs(Date.now());
+                              setScheduleOpen(true);
+                            }}
+                            className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs font-medium text-white/90 transition hover:bg-white/10 focus:bg-white/10 focus:outline-none"
+                          >
+                            <CalendarClock className="h-3.5 w-3.5 text-[#B9F005]" />
+                            <span>Jadwalkan...</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                )}
-                {scheduleConflictItem && (
-                  <p className="mt-2 text-[11px] text-amber-300/90">
-                    Perhatian: jam ini berdekatan (&lt;1 jam) dengan jadwal &ldquo;{scheduleConflictItem.title || "Post"}&rdquo;.
-                  </p>
-                )}
-                {!scheduleConfigured && (
-                  <p className="mt-2 text-[11px] text-amber-300/90">
-                    `SOCIAL_QUEUE_WEBHOOK_URL` belum diisi di `.env.local` — pasang Apps Script dulu untuk mengaktifkan antrean.
-                  </p>
-                )}
-              </div>
-            )}
+
+                  {postConfirmOpen && !postingIg && (
+                    <div className="mt-2 flex flex-wrap items-start justify-between gap-3 bg-[#161A12] px-3 py-2.5">
+                      <div className="min-w-0 flex-1 space-y-1 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-white/90">
+                          <span className="font-semibold text-white">
+                            {targetSummaryLabel}
+                          </span>
+                          <span className="text-white/40">·</span>
+                          <span className="text-white/80">
+                            {slideSummaryLabel}
+                          </span>
+                          <span className="text-white/40">·</span>
+                          <span className="text-[#B9F005]">Sekarang</span>
+                        </div>
+                        <p className="line-clamp-2 text-[11px] text-white/70">
+                          {draft.caption.trim() || "(tanpa caption)"}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPostConfirmOpen(false)}
+                          className="cursor-pointer bg-white/[0.08] px-2.5 py-1 text-xs font-medium text-white/80 hover:bg-white/15"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPostConfirmOpen(false);
+                            void handlePostToInstagram();
+                          }}
+                          className="cursor-pointer bg-[#FF8E72] px-3 py-1 text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
+                        >
+                          Ya, post
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {scheduleOpen && (
+                    <div className="absolute bottom-full right-0 z-40 mb-2 w-full max-w-md border border-[#B9F005]/30 bg-[#0C0F0A] p-3.5 shadow-2xl">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[#B9F005]">
+                          <Clock className="h-3.5 w-3.5" />
+                          Jadwalkan ({targetSummaryLabel})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setScheduleOpen(false)}
+                          className="cursor-pointer px-1 text-xs text-white/60 hover:text-white"
+                          title="Tutup jadwal"
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        <input
+                          type="datetime-local"
+                          value={scheduledAtInput}
+                          disabled={postingIg}
+                          onChange={(e) => setScheduledAtInput(e.target.value)}
+                          className="flex-1 border border-white/15 bg-[#11140E] px-2.5 py-1 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                        />
+                        <Button
+                          size="sm"
+                          disabled={postingIg || !scheduleConfigured}
+                          onClick={handleScheduleToQueue}
+                          className="h-7 rounded-none bg-[#B9F005] px-3 text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                        >
+                          {postingIg ? (
+                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <CalendarClock className="mr-1.5 h-3.5 w-3.5" />
+                          )}
+                          {postingIg
+                            ? igPostStatus || "Menyimpan..."
+                            : "Konfirmasi jadwal"}
+                        </Button>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {(
+                          [
+                            { id: "plus1h", label: "+1 Jam" },
+                            { id: "plus3h", label: "+3 Jam" },
+                            { id: "tmr12", label: "Besok 12:00" },
+                            { id: "tmr19", label: "Besok 19:00" },
+                          ] as const
+                        ).map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            disabled={postingIg}
+                            onClick={() => applySchedulePreset(preset.id)}
+                            className="border border-white/15 px-2 py-1 text-[10px] text-white/75 transition hover:border-[#B9F005] hover:text-[#B9F005]"
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                      {smartFreeSlots.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/15 pt-2">
+                          <span className="text-[10px] font-semibold text-[#B9F005]/90">
+                            Slot Kosong:
+                          </span>
+                          {smartFreeSlots.map((slot) => (
+                            <button
+                              key={slot.value}
+                              type="button"
+                              disabled={postingIg}
+                              onClick={() => setScheduledAtInput(slot.value)}
+                              className={`border px-2 py-0.5 text-[10px] transition ${
+                                scheduledAtInput === slot.value
+                                  ? "border-[#B9F005] bg-[#B9F005]/15 text-[#B9F005]"
+                                  : "border-white/15 text-white/75 hover:border-[#B9F005]/60 hover:text-white"
+                              }`}
+                            >
+                              {slot.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {scheduleConflictItem && (
+                        <p className="mt-2 text-[11px] text-amber-300/90">
+                          Perhatian: jam ini berdekatan (&lt;1 jam) dengan jadwal
+                          &ldquo;{scheduleConflictItem.title || "Post"}&rdquo;.
+                        </p>
+                      )}
+                      {!scheduleConfigured && (
+                        <p className="mt-2 text-[11px] text-amber-300/90">
+                          `SOCIAL_QUEUE_WEBHOOK_URL` belum diisi di `.env.local` —
+                          pasang Apps Script dulu untuk mengaktifkan antrean.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {actionFeedback && (
               <div
@@ -5531,7 +5874,62 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
               </div>
             )}
 
-            {igPostResult ? (
+            {postTargetResults &&
+            ((postTargetResults.instagram && !postTargetResults.instagram.ok) ||
+              (postTargetResults.facebook && !postTargetResults.facebook.ok)) ? (
+              <div className="mt-2 space-y-1.5 bg-[#161A12] px-3 py-2.5 text-xs">
+                {postTargetResults.instagram && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={
+                        postTargetResults.instagram.ok
+                          ? "text-green-300"
+                          : "text-red-300"
+                      }
+                    >
+                      Instagram:{" "}
+                      {postTargetResults.instagram.ok ? "Berhasil" : "Gagal"} —{" "}
+                      {postTargetResults.instagram.message}
+                    </span>
+                    {!postTargetResults.instagram.ok && (
+                      <button
+                        type="button"
+                        disabled={postingIg}
+                        onClick={() => void handlePostToInstagram("instagram")}
+                        className="shrink-0 cursor-pointer bg-white/10 px-2 py-1 text-[11px] font-semibold text-white hover:bg-white/20 disabled:opacity-40"
+                      >
+                        Coba ulang Instagram
+                      </button>
+                    )}
+                  </div>
+                )}
+                {postTargetResults.facebook && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={
+                        postTargetResults.facebook.ok
+                          ? "text-green-300"
+                          : "text-red-300"
+                      }
+                    >
+                      Facebook Page:{" "}
+                      {postTargetResults.facebook.ok ? "Berhasil" : "Gagal"} —{" "}
+                      {postTargetResults.facebook.message}
+                    </span>
+                    {!postTargetResults.facebook.ok && (
+                      <button
+                        type="button"
+                        disabled={postingIg}
+                        onClick={() => void handlePostToInstagram("facebook")}
+                        className="shrink-0 cursor-pointer bg-white/10 px-2 py-1 text-[11px] font-semibold text-white hover:bg-white/20 disabled:opacity-40"
+                      >
+                        Coba ulang Facebook Page
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : igPostResult ? (
               <div
                 className={`mt-3 px-3.5 py-2.5 text-xs font-medium ${
                   igPostResult.ok
