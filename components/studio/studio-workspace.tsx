@@ -17,6 +17,9 @@ import {
   ImagePlus,
   Link2,
   Loader2,
+  MoreVertical,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RefreshCw,
   Search,
@@ -408,6 +411,39 @@ function CarouselSlidePreviewThumb({
   );
 }
 
+function summarizeToLimit(text: string, maxChars: number): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= maxChars) return clean;
+  const sliced = clean.slice(0, Math.max(10, maxChars - 1));
+  const lastSpace = sliced.lastIndexOf(" ");
+  const cut = lastSpace > maxChars * 0.6 ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.replace(/[,.;:!?-]+$/, "")}…`;
+}
+
+function AutoResizeTextarea({
+  value,
+  className = "",
+  ...props
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      value={value}
+      className={`overflow-hidden resize-none ${className}`}
+      {...props}
+    />
+  );
+}
+
 function FitArtboard({
   width,
   height,
@@ -625,6 +661,8 @@ export function StudioWorkspace({
     onConfirm: () => void;
   } | null>(null);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+  const [articlePanelOpen, setArticlePanelOpen] = useState(true);
+  const [articleMenuOpen, setArticleMenuOpen] = useState(false);
   const [loadingTop5Chart, setLoadingTop5Chart] = useState(false);
 
   const notifyFeedback = (
@@ -2437,7 +2475,12 @@ export function StudioWorkspace({
                   key={tpl.id}
                   type="button"
                   title={`${tpl.label} (${tpl.size})`}
-                  onClick={() =>
+                  onClick={() => {
+                    const usesArticles =
+                      tpl.id === "carousel" ||
+                      tpl.id === "release" ||
+                      tpl.id === "event";
+                    setArticlePanelOpen(usesArticles);
                     setDraft((prev) => {
                       if (tpl.id === "event") {
                         const s = eventSlides[activeEventIndex] || eventSlides[0];
@@ -2458,8 +2501,8 @@ export function StudioWorkspace({
                         return { ...prev, template: "chart" };
                       }
                       return { ...prev, template: tpl.id };
-                    })
-                  }
+                    });
+                  }}
                   className={`shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9F005] ${
                     active
                       ? "border-[#B9F005] bg-white/[0.08] text-white"
@@ -2476,10 +2519,14 @@ export function StudioWorkspace({
 
       <main className="mx-auto max-w-[1640px] px-4 py-3 sm:px-5">
         <div className="grid grid-cols-1 gap-4 lg:h-[calc(100vh-84px)] lg:grid-cols-12 lg:overflow-hidden">
-        {/* COL 1 (LEFT): Sumber Artikel — single panel border, clean inner tones */}
-        <section className="flex flex-col border border-white/10 bg-[#11140E] lg:col-span-3 lg:h-full lg:overflow-hidden">
+        {/* COL 1 (LEFT): Sumber Artikel — single panel border, collapsible for non-article formats */}
+        <section
+          className={`flex-col border border-white/10 bg-[#11140E] lg:col-span-3 lg:h-full lg:overflow-hidden ${
+            articlePanelOpen ? "flex" : "hidden"
+          }`}
+        >
           <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4">
-            <h2 className="text-xs font-semibold text-white">
+            <h2 className="whitespace-nowrap text-xs font-semibold text-white">
               Artikel ({filteredArticles.length})
             </h2>
             <div className="flex items-center gap-1.5">
@@ -2488,7 +2535,7 @@ export function StudioWorkspace({
                 title="Tarik artikel terbaru dari Sheet"
                 disabled={refreshingFeed}
                 onClick={() => void handleRefreshFeed(false)}
-                className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
               >
                 <RefreshCw
                   className={`h-3 w-3 ${refreshingFeed ? "animate-spin" : ""}`}
@@ -2500,67 +2547,30 @@ export function StudioWorkspace({
                 title="Tarik juga Apple Music ID Top Chart & Pitchfork/NME/Stereogum"
                 disabled={refreshingFeed}
                 onClick={() => void handleRefreshFeed(true)}
-                className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-white/80 transition hover:bg-white/10 hover:text-[#B9F005] disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
               >
                 + Radar
               </button>
-            </div>
-          </div>
-
-          <div className="flex flex-1 flex-col overflow-hidden p-4 pt-3">
-            {/* Unified Filter Bar (no duplicate All/Semua, sentence case, tone-based) */}
-            <div className="mb-3 shrink-0 space-y-2">
-              <div className="grid grid-cols-4 gap-1 bg-[#0C0F0A] p-1">
-                {(
-                  [
-                    { id: "All", label: "Semua" },
-                    { id: "News", label: "News" },
-                    { id: "Releases", label: "Rilis" },
-                    { id: "Gigs", label: "Gigs" },
-                  ] as const
-                ).map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat.id)}
-                    className={`cursor-pointer py-1 text-center text-[11px] font-medium transition ${
-                      categoryFilter === cat.id
-                        ? "bg-white/15 text-white"
-                        : "text-white/70 hover:text-white"
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-0.5 bg-[#0C0F0A] p-0.5">
-                  {(
-                    [
-                      { id: "pending", label: "Belum" },
-                      { id: "all", label: "Semua" },
-                      { id: "done", label: "Selesai" },
-                    ] as const
-                  ).map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setStatusFilter(tab.id)}
-                      className={`cursor-pointer px-2 py-1 text-[11px] font-medium transition ${
-                        statusFilter === tab.id
-                          ? "bg-[#B9F005] text-[#0C0F0A]"
-                          : "text-white/70 hover:text-white"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {statusFilter === "pending" && filteredArticles.length > 0 && (
+              <div className="relative">
+                <button
+                  type="button"
+                  title="Opsi daftar artikel"
+                  aria-label="Opsi daftar artikel"
+                  onClick={() => setArticleMenuOpen((v) => !v)}
+                  className="inline-flex h-6 w-6 cursor-pointer items-center justify-center bg-white/[0.06] text-white/75 transition hover:bg-white/10 hover:text-white"
+                >
+                  <MoreVertical className="h-3.5 w-3.5" />
+                </button>
+                {articleMenuOpen && (
+                  <div className="absolute right-0 top-full z-30 mt-1 w-48 bg-[#161A12] p-1 shadow-2xl ring-1 ring-white/10">
                     <button
                       type="button"
+                      disabled={
+                        statusFilter !== "pending" ||
+                        filteredArticles.length === 0
+                      }
                       onClick={() => {
+                        setArticleMenuOpen(false);
                         const tplLabel =
                           TEMPLATE_OPTIONS.find((t) => t.id === draft.template)
                             ?.label || draft.template;
@@ -2593,25 +2603,89 @@ export function StudioWorkspace({
                           },
                         });
                       }}
-                      className="cursor-pointer bg-white/[0.05] px-2 py-1 text-[11px] font-medium text-white/65 transition hover:text-white"
-                      title="Tandai semua yang tampil sebagai selesai"
+                      className="flex w-full cursor-pointer items-center gap-2 whitespace-nowrap px-2.5 py-1.5 text-left text-xs text-white/85 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      Tandai selesai
+                      <Check className="h-3.5 w-3.5 text-white/75" />
+                      <span>Tandai selesai ({filteredArticles.length})</span>
                     </button>
-                  )}
-                  <select
-                    aria-label="Filter rentang waktu"
-                    value={dateFilter}
-                    onChange={(e) =>
-                      setDateFilter(e.target.value as "7d" | "30d" | "all")
-                    }
-                    className="cursor-pointer bg-[#0C0F0A] px-2 py-1 text-[11px] font-medium text-white/80 focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setArticleMenuOpen(false);
+                        setArticlePanelOpen(false);
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 whitespace-nowrap px-2.5 py-1.5 text-left text-xs text-white/85 transition hover:bg-white/10 hover:text-white"
+                    >
+                      <PanelLeftClose className="h-3.5 w-3.5 text-white/75" />
+                      <span>Ciutkan panel artikel</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-1 flex-col overflow-hidden p-4 pt-3">
+            {/* Unified Filter Bar (filters only, single-line labels) */}
+            <div className="mb-3 shrink-0 space-y-2">
+              <div className="grid grid-cols-4 gap-1 bg-[#0C0F0A] p-1">
+                {(
+                  [
+                    { id: "All", label: "Semua" },
+                    { id: "News", label: "News" },
+                    { id: "Releases", label: "Rilis" },
+                    { id: "Gigs", label: "Gigs" },
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat.id)}
+                    className={`cursor-pointer whitespace-nowrap py-1 text-center text-[11px] font-medium transition ${
+                      categoryFilter === cat.id
+                        ? "bg-white/15 text-white"
+                        : "text-white/70 hover:text-white"
+                    }`}
                   >
-                    <option value="all">Semua waktu</option>
-                    <option value="7d">7 hari</option>
-                    <option value="30d">30 hari</option>
-                  </select>
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-0.5 bg-[#0C0F0A] p-0.5">
+                  {(
+                    [
+                      { id: "pending", label: "Belum" },
+                      { id: "all", label: "Semua" },
+                      { id: "done", label: "Selesai" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.id)}
+                      className={`cursor-pointer whitespace-nowrap px-2 py-1 text-[11px] font-medium transition ${
+                        statusFilter === tab.id
+                          ? "bg-[#B9F005] text-[#0C0F0A]"
+                          : "text-white/70 hover:text-white"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
                 </div>
+                <select
+                  aria-label="Filter rentang waktu"
+                  value={dateFilter}
+                  onChange={(e) =>
+                    setDateFilter(e.target.value as "7d" | "30d" | "all")
+                  }
+                  className="cursor-pointer whitespace-nowrap bg-[#0C0F0A] px-2 py-1 text-[11px] font-medium text-white/80 focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                >
+                  <option value="all">Semua waktu</option>
+                  <option value="7d">7 hari</option>
+                  <option value="30d">30 hari</option>
+                </select>
               </div>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-white/70" />
@@ -2698,7 +2772,7 @@ export function StudioWorkspace({
                         <p className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-white/70">
                           {!isDone && (
                             <span
-                              className="inline-block h-1.5 w-1.5 shrink-0 bg-[#B9F005]"
+                              className="inline-block h-1.5 w-1.5 shrink-0 bg-white/60"
                               title="Belum dibuat"
                             />
                           )}
@@ -2722,7 +2796,7 @@ export function StudioWorkspace({
                           disabled={releaseSlides.length >= 10}
                           title="Tambahkan sebagai slide baru di carousel"
                           onClick={() => handleAddArticleToReleaseCarousel(item)}
-                          className="inline-flex h-6 cursor-pointer items-center gap-0.5 bg-white/[0.08] px-1.5 text-[10px] font-medium text-white/85 transition hover:bg-[#B9F005] hover:text-[#0C0F0A] disabled:opacity-40"
+                          className="inline-flex h-6 cursor-pointer items-center gap-0.5 bg-white/[0.08] px-1.5 text-[10px] font-medium text-white/85 opacity-0 transition hover:bg-white/20 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"
                         >
                           <Plus className="h-3 w-3" />
                           Slide
@@ -2757,7 +2831,11 @@ export function StudioWorkspace({
         </section>
 
         {/* COL 3 (RIGHT): Unified Scrollable Accordion Editor (Teks, Caption, Foto & Posisi, Palet) */}
-        <section className="flex flex-col border border-white/10 bg-[#11140E] lg:order-3 lg:col-span-4 lg:h-full lg:overflow-hidden">
+        <section
+          className={`flex flex-col border border-white/10 bg-[#11140E] lg:order-3 lg:h-full lg:overflow-hidden ${
+            articlePanelOpen ? "lg:col-span-4" : "lg:col-span-5"
+          }`}
+        >
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-white/10 px-4">
             <h2 className="text-xs font-semibold text-white">Editor</h2>
             <span className="text-[11px] text-white/65">
@@ -3056,7 +3134,7 @@ export function StudioWorkspace({
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, photoX: Number(e.target.value) }))
                   }
-                  className="w-full accent-[#B9F005]"
+                  className="w-full accent-[#89B304]"
                 />
               </div>
               <div>
@@ -3073,7 +3151,7 @@ export function StudioWorkspace({
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, photoY: Number(e.target.value) }))
                   }
-                  className="w-full accent-[#B9F005]"
+                  className="w-full accent-[#89B304]"
                 />
               </div>
               <div>
@@ -3093,7 +3171,7 @@ export function StudioWorkspace({
                       photoZoom: Number(e.target.value),
                     }))
                   }
-                  className="w-full accent-[#B9F005]"
+                  className="w-full accent-[#89B304]"
                 />
               </div>
             </div>
@@ -3143,7 +3221,7 @@ export function StudioWorkspace({
                         textOffsetX: Number(e.target.value),
                       }))
                     }
-                    className="w-full accent-[#B9F005]"
+                    className="w-full accent-[#89B304]"
                   />
                 </div>
                 <div>
@@ -3163,7 +3241,7 @@ export function StudioWorkspace({
                         textOffsetY: Number(e.target.value),
                       }))
                     }
-                    className="w-full accent-[#B9F005]"
+                    className="w-full accent-[#89B304]"
                   />
                 </div>
                 <div>
@@ -3183,7 +3261,7 @@ export function StudioWorkspace({
                         textSizeScale: Number(e.target.value),
                       }))
                     }
-                    className="w-full accent-[#B9F005]"
+                    className="w-full accent-[#89B304]"
                   />
                 </div>
               </div>
@@ -3198,21 +3276,40 @@ export function StudioWorkspace({
                 {(activeCarouselSlide === 0 || (draft.carouselSlideCount ?? 2) === 1) && (
                   <>
                     <div>
-                      <div className="mb-1.5 flex items-center justify-between">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
                         <label className="text-xs font-medium text-white/85">
                           Headline Slide 1
                         </label>
-                        <span
-                          className={`text-[11px] font-medium ${
-                            draft.coverHeadline.length > 110
-                              ? "text-[#FF8E72]"
-                              : "text-white/65"
-                          }`}
-                        >
-                          {draft.coverHeadline.length} / 110
-                        </span>
+                        <div className="flex items-center gap-2">
+                          {draft.coverHeadline.length > 110 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraft((p) => ({
+                                  ...p,
+                                  coverHeadline: summarizeToLimit(
+                                    p.coverHeadline,
+                                    110
+                                  ),
+                                }))
+                              }
+                              className="cursor-pointer bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/85 hover:bg-white/20"
+                            >
+                              Ringkas otomatis
+                            </button>
+                          )}
+                          <span
+                            className={`text-[11px] font-medium ${
+                              draft.coverHeadline.length > 110
+                                ? "text-[#FF8E72]"
+                                : "text-white/65"
+                            }`}
+                          >
+                            {draft.coverHeadline.length} / 110
+                          </span>
+                        </div>
                       </div>
-                      <textarea
+                      <AutoResizeTextarea
                         rows={Math.max(2, Math.min(6, Math.ceil((draft.coverHeadline?.length || 20) / 42)))}
                         style={{ fieldSizing: "content" } as React.CSSProperties}
                         value={draft.coverHeadline}
@@ -3285,7 +3382,7 @@ export function StudioWorkspace({
                               photoY: Number(e.target.value),
                             }))
                           }
-                          className="w-full accent-[#B9F005]"
+                          className="w-full accent-[#89B304]"
                         />
                       </div>
                       <div>
@@ -3307,10 +3404,16 @@ export function StudioWorkspace({
                                     : "bg-[#11140E] text-white/75 hover:text-white"
                                 }`}
                               >
-                                <span
-                                  className="h-3 w-3 shrink-0"
-                                  style={{ backgroundColor: preset.primaryBg }}
-                                />
+                                <span className="flex shrink-0 -space-x-1">
+                                  <span
+                                    className="h-3.5 w-3.5 rounded-full ring-1 ring-white/25"
+                                    style={{ backgroundColor: preset.primaryBg }}
+                                  />
+                                  <span
+                                    className="h-3.5 w-3.5 rounded-full ring-1 ring-white/25"
+                                    style={{ backgroundColor: preset.slide2BodyBg }}
+                                  />
+                                </span>
                                 <span>{preset.name}</span>
                               </button>
                             );
@@ -3327,7 +3430,7 @@ export function StudioWorkspace({
                       <label className="mb-1.5 block text-xs font-medium text-white/85">
                         Subjudul Slide 2
                       </label>
-                      <textarea
+                      <AutoResizeTextarea
                         rows={Math.max(1, Math.min(4, Math.ceil((draft.detailSubheading?.length || 16) / 42)))}
                         style={{ fieldSizing: "content" } as React.CSSProperties}
                         value={draft.detailSubheading}
@@ -3345,7 +3448,7 @@ export function StudioWorkspace({
                       <label className="mb-1.5 block text-xs font-medium text-white/85">
                         Poin Bullet Slide 2 (1 baris = 1 poin)
                       </label>
-                      <textarea
+                      <AutoResizeTextarea
                         rows={Math.max(4, Math.min(12, (draft.bulletsText?.split("\n").length || 3) + 1))}
                         style={{ fieldSizing: "content" } as React.CSSProperties}
                         value={draft.bulletsText}
@@ -3361,7 +3464,7 @@ export function StudioWorkspace({
                         <label className="mb-1.5 block text-xs font-medium text-white/85">
                           Paragraf Bawah Slide 2
                         </label>
-                        <textarea
+                        <AutoResizeTextarea
                           rows={Math.max(3, Math.min(8, Math.ceil((draft.bottomText?.length || 40) / 42)))}
                           style={{ fieldSizing: "content" } as React.CSSProperties}
                           value={draft.bottomText}
@@ -3381,7 +3484,7 @@ export function StudioWorkspace({
                       <label className="mb-1.5 block text-xs font-medium text-white/85">
                         Paragraf Detail Slide 3
                       </label>
-                      <textarea
+                      <AutoResizeTextarea
                         rows={Math.max(4, Math.min(10, Math.ceil((draft.bottomText?.length || 60) / 42)))}
                         style={{ fieldSizing: "content" } as React.CSSProperties}
                         value={draft.bottomText}
@@ -3457,7 +3560,7 @@ export function StudioWorkspace({
                       type="button"
                       disabled={searchingEvents}
                       onClick={() => void handleSearchEvents()}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-none bg-[#B9F005] px-3 py-1.5 text-xs font-bold text-[#0C0F0A] transition hover:bg-[#B9F005]/90 disabled:opacity-50"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-none bg-white/15 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/25 disabled:opacity-50"
                     >
                       {searchingEvents ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3523,7 +3626,7 @@ export function StudioWorkspace({
                       <label className="mb-1 block text-[11px] text-white/70">
                         Subjudul / Periode Tanggal & Kota
                       </label>
-                      <textarea
+                      <AutoResizeTextarea
                         rows={2}
                         value={draft.eventCoverSubtitle || ""}
                         onChange={(e) =>
@@ -3560,7 +3663,7 @@ export function StudioWorkspace({
                       <label className="mb-1 block text-[11px] text-white/70">
                         Nama Event (Apfel Grotezk Bold)
                       </label>
-                      <textarea
+                      <AutoResizeTextarea
                         rows={2}
                         value={draft.eventTitle || ""}
                         onChange={(e) =>
@@ -3574,7 +3677,7 @@ export function StudioWorkspace({
                       <label className="mb-1 block text-[11px] text-white/70">
                         Venue, HTM & Lineup
                       </label>
-                      <textarea
+                      <AutoResizeTextarea
                         rows={2}
                         value={draft.eventMeta || ""}
                         onChange={(e) =>
@@ -3609,7 +3712,7 @@ export function StudioWorkspace({
                       <label className="mb-1 block text-[11px] text-white/70">
                         Blurb Footer WEEKLY GIGS!
                       </label>
-                      <textarea
+                      <AutoResizeTextarea
                         rows={2}
                         value={draft.eventBlurb || ""}
                         onChange={(e) =>
@@ -3626,21 +3729,37 @@ export function StudioWorkspace({
             {draft.template === "release" && (
               <>
                 <div>
-                  <div className="mb-1.5 flex items-center justify-between">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
                     <label className="text-xs font-medium text-white/85">
                       Teks Lead Rilisan (Switzer)
                     </label>
-                    <span
-                      className={`text-[11px] font-medium ${
-                        draft.releaseLead.length > 180
-                          ? "text-[#FF8E72]"
-                          : "text-white/70"
-                      }`}
-                    >
-                      {draft.releaseLead.length} / 180
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {draft.releaseLead.length > 180 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((p) => ({
+                              ...p,
+                              releaseLead: summarizeToLimit(p.releaseLead, 180),
+                            }))
+                          }
+                          className="cursor-pointer bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/85 hover:bg-white/20"
+                        >
+                          Ringkas otomatis
+                        </button>
+                      )}
+                      <span
+                        className={`text-[11px] font-medium ${
+                          draft.releaseLead.length > 180
+                            ? "text-[#FF8E72]"
+                            : "text-white/70"
+                        }`}
+                      >
+                        {draft.releaseLead.length} / 180
+                      </span>
+                    </div>
                   </div>
-                  <textarea
+                  <AutoResizeTextarea
                     rows={Math.max(3, Math.min(8, Math.ceil((draft.releaseLead?.length || 40) / 42)))}
                     style={{ fieldSizing: "content" } as React.CSSProperties}
                     value={draft.releaseLead}
@@ -3682,7 +3801,7 @@ export function StudioWorkspace({
                   <label className="mb-1 block text-[11px] text-white/70">
                     Blurb Footer NAWRELEASE!
                   </label>
-                  <textarea
+                  <AutoResizeTextarea
                     rows={3}
                     value={draft.releaseBlurb}
                     onChange={(e) =>
@@ -3705,7 +3824,7 @@ export function StudioWorkspace({
                       type="button"
                       disabled={loadingTop5Chart}
                       onClick={() => void loadTop5ChartData("spotify")}
-                      className="inline-flex items-center gap-1.5 rounded-none bg-[#B9F005] px-2.5 py-1 text-[11px] font-bold text-[#0C0F0A] transition hover:bg-[#B9F005]/90 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-none bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/25 disabled:opacity-50"
                     >
                       {loadingTop5Chart ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -3759,7 +3878,7 @@ export function StudioWorkspace({
                       key={entry.rank}
                       className="grid grid-cols-12 items-center gap-1.5 bg-[#0C0F0A] p-2"
                     >
-                      <span className="col-span-1 text-center text-xs font-bold text-[#B9F005]">
+                      <span className="col-span-1 text-center text-xs font-bold text-white/80">
                         #{idx + 1}
                       </span>
                       <input
@@ -3850,7 +3969,7 @@ export function StudioWorkspace({
                   <label className="mb-1 block text-[11px] text-white/70">
                     Kutipan / Lirik / Statement
                   </label>
-                  <textarea
+                  <AutoResizeTextarea
                     rows={3}
                     value={draft.quoteText || ""}
                     onChange={(e) =>
@@ -3897,7 +4016,7 @@ export function StudioWorkspace({
                   <label className="mb-1 block text-[11px] text-white/70">
                     Teks Hook 3 Detik Pertama (Otomatis UPPERCASE)
                   </label>
-                  <textarea
+                  <AutoResizeTextarea
                     rows={2}
                     value={draft.reelsHook}
                     onChange={(e) =>
@@ -4010,7 +4129,7 @@ export function StudioWorkspace({
                       size="sm"
                       disabled={fetchingVideo || !videoSourceUrl.trim()}
                       onClick={() => void handleFetchVideoByUrl()}
-                      className="h-8 shrink-0 bg-[#B9F005] px-3 text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90 disabled:opacity-50"
+                      className="h-8 shrink-0 bg-white/15 px-3 text-xs font-semibold text-white hover:bg-white/25 disabled:opacity-50"
                     >
                       {fetchingVideo ? (
                         <>
@@ -4239,7 +4358,7 @@ export function StudioWorkspace({
                       )}
                     </button>
                   </div>
-                  <textarea
+                  <AutoResizeTextarea
                     rows={Math.max(4, Math.min(10, (draft.caption?.split("\n").length || 3) + 1))}
                     style={{ fieldSizing: "content" } as React.CSSProperties}
                     value={draft.caption}
@@ -4396,7 +4515,7 @@ export function StudioWorkspace({
                               photoX: Number(e.target.value),
                             }))
                           }
-                          className="w-full accent-[#B9F005]"
+                          className="w-full accent-[#89B304]"
                         />
                       </div>
                       <div>
@@ -4416,7 +4535,7 @@ export function StudioWorkspace({
                               photoY: Number(e.target.value),
                             }))
                           }
-                          className="w-full accent-[#B9F005]"
+                          className="w-full accent-[#89B304]"
                         />
                       </div>
                       <div>
@@ -4436,7 +4555,7 @@ export function StudioWorkspace({
                               photoZoom: Number(e.target.value),
                             }))
                           }
-                          className="w-full accent-[#B9F005]"
+                          className="w-full accent-[#89B304]"
                         />
                       </div>
                     </div>
@@ -4485,7 +4604,7 @@ export function StudioWorkspace({
                               textOffsetX: Number(e.target.value),
                             }))
                           }
-                          className="w-full accent-[#B9F005]"
+                          className="w-full accent-[#89B304]"
                         />
                       </div>
                       <div>
@@ -4505,7 +4624,7 @@ export function StudioWorkspace({
                               textOffsetY: Number(e.target.value),
                             }))
                           }
-                          className="w-full accent-[#B9F005]"
+                          className="w-full accent-[#89B304]"
                         />
                       </div>
                       <div>
@@ -4525,7 +4644,7 @@ export function StudioWorkspace({
                               textSizeScale: Number(e.target.value),
                             }))
                           }
-                          className="w-full accent-[#B9F005]"
+                          className="w-full accent-[#89B304]"
                         />
                       </div>
                     </div>
@@ -4652,9 +4771,24 @@ export function StudioWorkspace({
         </section>
 
         {/* COL 2 (CENTER): Pure Preview Stage + Antrean Drawer Button */}
-        <section className="flex flex-col border border-white/10 bg-[#11140E] lg:order-2 lg:col-span-5 lg:h-full lg:overflow-hidden">
+        <section
+          className={`flex flex-col border border-white/10 bg-[#11140E] lg:order-2 lg:h-full lg:overflow-hidden ${
+            articlePanelOpen ? "lg:col-span-5" : "lg:col-span-7"
+          }`}
+        >
           <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4">
             <div className="flex items-center gap-2.5">
+              {!articlePanelOpen && (
+                <button
+                  type="button"
+                  onClick={() => setArticlePanelOpen(true)}
+                  title="Buka panel artikel"
+                  className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.08] px-2 py-1 text-[11px] font-medium text-white/85 transition hover:bg-white/15 hover:text-white"
+                >
+                  <PanelLeftOpen className="h-3.5 w-3.5" />
+                  <span>Artikel</span>
+                </button>
+              )}
               <h2 className="text-xs font-semibold text-white">Preview</h2>
               <span className="hidden text-[11px] text-white/65 sm:inline">
                 {draft.template === "reels"
@@ -4943,8 +5077,8 @@ export function StudioWorkspace({
                 </FitArtboard>
 
                 {/* Canva-style Bottom Slide Thumbnail Strip (Carousel Berita) */}
-                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-2.5 py-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-3 py-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1">
                     {([0, 1, 2] as const)
                       .slice(0, draft.carouselSlideCount ?? 2)
                       .map((idx) => {
@@ -4961,8 +5095,8 @@ export function StudioWorkspace({
                             key={idx}
                             className={`group relative h-20 w-16 shrink-0 cursor-pointer overflow-hidden bg-[#0C0F0A] transition ${
                               active
-                                ? "ring-2 ring-[#B9F005]"
-                                : "ring-1 ring-white/15 hover:ring-white/40"
+                                ? "ring-2 ring-inset ring-[#B9F005]"
+                                : "ring-1 ring-inset ring-white/15 hover:ring-white/40"
                             }`}
                             onClick={() => setActiveCarouselSlide(idx)}
                             title={`Slide ${idx + 1} · ${label}`}
@@ -5095,11 +5229,11 @@ export function StudioWorkspace({
               <div className="flex h-full min-h-0 flex-col gap-4">
                 {/* Slim top utility bar */}
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-[#11140E] px-3 py-2">
-                  <span className="text-xs font-medium text-white/85">
+                  <span
+                    className="text-xs font-medium text-white/85"
+                    title="Gunakan tombol panah kiri/kanan (← →) untuk pindah slide"
+                  >
                     Slide {activeMultiIndex + 1}/{multiSlides.length}
-                    <span className="ml-2 text-[11px] text-white/70">
-                      (← → pindah slide)
-                    </span>
                   </span>
                   <div className="flex flex-wrap items-center gap-1">
                     <div className="relative">
@@ -5108,7 +5242,7 @@ export function StudioWorkspace({
                         onClick={() => setAutoMenuOpen((v) => !v)}
                         className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/15"
                       >
-                        <Sparkles className="h-3 w-3 text-[#B9F005]" />
+                        <Sparkles className="h-3 w-3 text-white/80" />
                         <span>Isi otomatis</span>
                         <ChevronDown className="h-3 w-3 text-white/70" />
                       </button>
@@ -5245,7 +5379,7 @@ export function StudioWorkspace({
 
                 {/* Canva-style Bottom Slide Thumbnail Strip (Nawrelease & Weekly Gigs) */}
                 <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-3 py-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-0.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1">
                     {multiSlides.map((slide, idx) => {
                       const active = idx === activeMultiIndex;
                       return (
@@ -5258,8 +5392,8 @@ export function StudioWorkspace({
                           title={`${idx + 1}. ${slide.title || "Untitled"}`}
                           className={`relative h-20 w-16 shrink-0 cursor-pointer overflow-hidden bg-[#0C0F0A] transition ${
                             active
-                              ? "ring-2 ring-[#B9F005]"
-                              : "ring-1 ring-white/15 hover:ring-white/40"
+                              ? "ring-2 ring-inset ring-[#B9F005]"
+                              : "ring-1 ring-inset ring-white/15 hover:ring-white/40"
                           }`}
                         >
                           <MultiSlidePreviewThumb
@@ -5678,6 +5812,14 @@ export function StudioWorkspace({
                         <p className="line-clamp-2 text-[11px] text-white/70">
                           {draft.caption.trim() || "(tanpa caption)"}
                         </p>
+                        {((draft.template === "release" &&
+                          draft.releaseLead.length > 180) ||
+                          (draft.template === "carousel" &&
+                            draft.coverHeadline.length > 110)) && (
+                          <p className="text-[11px] font-medium text-amber-300">
+                            Teks lead melebihi batas, ukuran teks di slide mengecil
+                          </p>
+                        )}
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <button
@@ -5729,7 +5871,7 @@ export function StudioWorkspace({
                           size="sm"
                           disabled={postingIg || !scheduleConfigured}
                           onClick={handleScheduleToQueue}
-                          className="h-7 rounded-none bg-[#B9F005] px-3 text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                          className="h-7 rounded-none bg-white/15 px-3 text-xs font-semibold text-white hover:bg-white/25"
                         >
                           {postingIg ? (
                             <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
