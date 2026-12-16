@@ -14,6 +14,7 @@ import {
   Film,
   Flame,
   HelpCircle,
+  Image as ImageIcon,
   ImagePlus,
   Link2,
   Loader2,
@@ -562,6 +563,19 @@ export function StudioWorkspace({
       ? suggestPresetForCategory(initialArticle.category)
       : PALETTE_PRESETS[0]
   );
+  const [captionsByFormat, setCaptionsByFormat] = useState<
+    Partial<Record<StudioTemplate, string>>
+  >(() => ({
+    carousel: draft.caption,
+    release: draft.caption,
+    event: "",
+    chart: "",
+    quote: "",
+    reels: "",
+  }));
+  const [captionDirtyByFormat, setCaptionDirtyByFormat] = useState<
+    Partial<Record<StudioTemplate, boolean>>
+  >({});
 
   const [reelsPreviewTransparent, setReelsPreviewTransparent] = useState(false);
   const [showSafeZone, setShowSafeZone] = useState(false);
@@ -663,6 +677,9 @@ export function StudioWorkspace({
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [articlePanelOpen, setArticlePanelOpen] = useState(true);
   const [articleMenuOpen, setArticleMenuOpen] = useState(false);
+  const [brokenThumbIds, setBrokenThumbIds] = useState<Record<string, boolean>>(
+    {}
+  );
   const [loadingTop5Chart, setLoadingTop5Chart] = useState(false);
 
   const notifyFeedback = (
@@ -738,9 +755,29 @@ export function StudioWorkspace({
             releaseSlides?: ReleaseSlideDraft[];
             activeReleaseIndex?: number;
             paletteId?: string;
+            captionsByFormat?: Partial<Record<StudioTemplate, string>>;
+            captionDirtyByFormat?: Partial<Record<StudioTemplate, boolean>>;
           };
           if (parsed.selectedId) setSelectedId(parsed.selectedId);
-          if (parsed.draft) setDraft(parsed.draft);
+          const restoredCaptions: Partial<Record<StudioTemplate, string>> =
+            parsed.captionsByFormat && typeof parsed.captionsByFormat === "object"
+              ? parsed.captionsByFormat
+              : parsed.draft
+                ? { [parsed.draft.template]: parsed.draft.caption }
+                : {};
+          if (parsed.captionsByFormat || parsed.draft) {
+            setCaptionsByFormat(restoredCaptions);
+          }
+          if (
+            parsed.captionDirtyByFormat &&
+            typeof parsed.captionDirtyByFormat === "object"
+          ) {
+            setCaptionDirtyByFormat(parsed.captionDirtyByFormat);
+          }
+          if (parsed.draft) {
+            const tplCaption = restoredCaptions[parsed.draft.template] ?? "";
+            setDraft({ ...parsed.draft, caption: tplCaption });
+          }
           if (Array.isArray(parsed.releaseSlides) && parsed.releaseSlides.length > 0) {
             setReleaseSlides(parsed.releaseSlides);
             const idx = Math.min(
@@ -807,6 +844,8 @@ export function StudioWorkspace({
             releaseSlides,
             activeReleaseIndex,
             paletteId: palette.id,
+            captionsByFormat,
+            captionDirtyByFormat,
           })
         );
       } catch {
@@ -814,7 +853,15 @@ export function StudioWorkspace({
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [selectedId, draft, releaseSlides, activeReleaseIndex, palette.id]);
+  }, [
+    selectedId,
+    draft,
+    releaseSlides,
+    activeReleaseIndex,
+    palette.id,
+    captionsByFormat,
+    captionDirtyByFormat,
+  ]);
 
   const doneSet = useMemo(
     () => new Set(doneByFormat[draft.template] || []),
@@ -1193,13 +1240,15 @@ export function StudioWorkspace({
         })
         .toUpperCase();
 
+      setCaptionsByFormat((prev) => ({ ...prev, chart: caption }));
+      setCaptionDirtyByFormat((prev) => ({ ...prev, chart: false }));
       setDraft((prev) => ({
         ...prev,
         template: "chart",
         chartTitle: prev.chartTitle || "TOP 5 LAGU INDONESIA",
         chartSubtitle: `${source === "spotify" ? "SPOTIFY ID" : "APPLE MUSIC ID"} • ${dateStr}`,
         chartEntries: entries,
-        caption,
+        ...(prev.template === "chart" ? { caption } : {}),
       }));
     } finally {
       setLoadingTop5Chart(false);
@@ -1238,6 +1287,9 @@ export function StudioWorkspace({
           "",
           "#Nawaknow #NawRELEASE #RilisanTerbaru #MusikIndonesia #NewMusic",
         ].join("\n");
+    const targetTpl: StudioTemplate = isEventTemplate ? "event" : "release";
+    setCaptionsByFormat((prev) => ({ ...prev, [targetTpl]: caption }));
+    setCaptionDirtyByFormat((prev) => ({ ...prev, [targetTpl]: false }));
     setDraft((prev) => ({ ...prev, caption }));
     notifyFeedback(
       true,
@@ -1267,7 +1319,39 @@ export function StudioWorkspace({
       }
       return;
     }
-    setDraft(nextDraft);
+
+    const activeTpl = draft.template;
+    const isManualDirty =
+      Boolean(captionDirtyByFormat[activeTpl]) &&
+      draft.caption.trim().length > 0 &&
+      nextDraft.caption !== draft.caption;
+
+    if (isManualDirty) {
+      setDraft({ ...nextDraft, template: activeTpl, caption: draft.caption });
+      setConfirmDialog({
+        title: "Ganti caption dengan artikel baru?",
+        description: `Caption di format ini sudah diedit manual. Ganti dengan caption otomatis dari "${item.title}"?`,
+        confirmLabel: "Ganti caption",
+        onConfirm: () => {
+          setCaptionsByFormat((prev) => ({
+            ...prev,
+            [activeTpl]: nextDraft.caption,
+          }));
+          setCaptionDirtyByFormat((prev) => ({
+            ...prev,
+            [activeTpl]: false,
+          }));
+          setDraft((prev) => ({ ...prev, caption: nextDraft.caption }));
+        },
+      });
+    } else {
+      setCaptionsByFormat((prev) => ({
+        ...prev,
+        [activeTpl]: nextDraft.caption,
+      }));
+      setCaptionDirtyByFormat((prev) => ({ ...prev, [activeTpl]: false }));
+      setDraft({ ...nextDraft, template: activeTpl });
+    }
     setReleaseSlides((prev) =>
       prev.map((slide, idx) =>
         idx === activeReleaseIndex ? toReleaseSlide(nextDraft, item) : slide
@@ -1389,13 +1473,19 @@ export function StudioWorkspace({
               "#Nawaknow #MusikIndonesia #ReelsMusik #KonserIndonesia #IndieIndonesia",
             ].join("\n")
           : "";
+      if (autoReelsCaption) {
+        setCaptionsByFormat((prev) => ({ ...prev, reels: autoReelsCaption }));
+        setCaptionDirtyByFormat((prev) => ({ ...prev, reels: false }));
+      }
       setDraft((prev) => ({
         ...prev,
         ...(formattedHook ? { reelsHook: formattedHook } : {}),
         ...(data.uploaderHandle
           ? { videoCredit: `Video: ${data.uploaderHandle}` }
           : {}),
-        ...(autoReelsCaption ? { caption: autoReelsCaption } : {}),
+        ...(autoReelsCaption && prev.template === "reels"
+          ? { caption: autoReelsCaption }
+          : {}),
       }));
     } catch {
       setVideoFetchError("Gagal menghubungi server studio.");
@@ -1591,6 +1681,16 @@ export function StudioWorkspace({
       }
       if (data.reelsHooks && data.reelsHooks.length > 0) {
         setAiHookOptions(data.reelsHooks);
+      }
+      if (data.caption) {
+        setCaptionsByFormat((prev) => ({
+          ...prev,
+          [draft.template]: data.caption!,
+        }));
+        setCaptionDirtyByFormat((prev) => ({
+          ...prev,
+          [draft.template]: false,
+        }));
       }
       setDraft((prev) => ({
         ...prev,
@@ -1825,6 +1925,8 @@ export function StudioWorkspace({
           releaseSlides,
           activeReleaseIndex,
           paletteId: palette.id,
+          captionsByFormat,
+          captionDirtyByFormat,
         })
       );
     } catch {
@@ -1866,6 +1968,7 @@ export function StudioWorkspace({
   const prepareInstagramPublishBody = async (): Promise<
     Record<string, unknown>
   > => {
+    const activeCaption = captionsByFormat[draft.template] ?? draft.caption;
     if (draft.template === "carousel") {
       const slideCount = draft.carouselSlideCount ?? 2;
       if (
@@ -1905,12 +2008,12 @@ export function StudioWorkspace({
         ? {
             type: "image",
             imageUrl: uploads[0].url,
-            caption: draft.caption,
+            caption: activeCaption,
           }
         : {
             type: "carousel",
             imageUrls: uploads.map((u) => u.url),
-            caption: draft.caption,
+            caption: activeCaption,
           };
     }
 
@@ -1936,7 +2039,7 @@ export function StudioWorkspace({
         return {
           type: "image",
           imageUrl: uploaded.url,
-          caption: draft.caption,
+          caption: activeCaption,
           ...(singleTags.length > 0 ? { userTags: singleTags } : {}),
         };
       }
@@ -1968,7 +2071,7 @@ export function StudioWorkspace({
       return {
         type: "carousel",
         imageUrls: uploadedUrls,
-        caption: draft.caption,
+        caption: activeCaption,
         ...(slideTags.some((t) => t.length > 0) ? { slideTags } : {}),
       };
     }
@@ -1988,7 +2091,7 @@ export function StudioWorkspace({
       return {
         type: "image",
         imageUrl: uploaded.url,
-        caption: draft.caption,
+        caption: activeCaption,
       };
     }
 
@@ -2007,7 +2110,7 @@ export function StudioWorkspace({
       return {
         type: "image",
         imageUrl: uploaded.url,
-        caption: draft.caption,
+        caption: activeCaption,
       };
     }
 
@@ -2027,7 +2130,7 @@ export function StudioWorkspace({
     return {
       type: "reel",
       videoUrl: uploaded.url,
-      caption: draft.caption,
+      caption: activeCaption,
     };
   };
 
@@ -2481,26 +2584,40 @@ export function StudioWorkspace({
                       tpl.id === "release" ||
                       tpl.id === "event";
                     setArticlePanelOpen(usesArticles);
+                    const nextCaptions = {
+                      ...captionsByFormat,
+                      [draft.template]: draft.caption,
+                    };
+                    setCaptionsByFormat(nextCaptions);
+                    const nextCaption = nextCaptions[tpl.id] ?? "";
                     setDraft((prev) => {
                       if (tpl.id === "event") {
                         const s = eventSlides[activeEventIndex] || eventSlides[0];
                         return s
-                          ? { ...applyReleaseSlideToDraft(prev, s), template: "event" }
-                          : { ...prev, template: "event" };
+                          ? {
+                              ...applyReleaseSlideToDraft(prev, s),
+                              template: "event",
+                              caption: nextCaption,
+                            }
+                          : { ...prev, template: "event", caption: nextCaption };
                       }
                       if (tpl.id === "release") {
                         const s = releaseSlides[activeReleaseIndex] || releaseSlides[0];
                         return s
-                          ? { ...applyReleaseSlideToDraft(prev, s), template: "release" }
-                          : { ...prev, template: "release" };
+                          ? {
+                              ...applyReleaseSlideToDraft(prev, s),
+                              template: "release",
+                              caption: nextCaption,
+                            }
+                          : { ...prev, template: "release", caption: nextCaption };
                       }
                       if (tpl.id === "chart") {
                         if (!prev.chartEntries || prev.chartEntries.length === 0) {
                           void loadTop5ChartData();
                         }
-                        return { ...prev, template: "chart" };
+                        return { ...prev, template: "chart", caption: nextCaption };
                       }
-                      return { ...prev, template: tpl.id };
+                      return { ...prev, template: tpl.id, caption: nextCaption };
                     });
                   }}
                   className={`shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9F005] ${
@@ -2753,16 +2870,25 @@ export function StudioWorkspace({
                       onClick={() => handleSelectArticle(item)}
                       className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 text-left"
                     >
-                      {item.imageUrl ? (
+                      {item.imageUrl && !brokenThumbIds[item.id] ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={item.imageUrl}
                           alt=""
+                          onError={() =>
+                            setBrokenThumbIds((prev) => ({
+                              ...prev,
+                              [item.id]: true,
+                            }))
+                          }
                           className="h-11 w-14 shrink-0 object-cover"
                         />
                       ) : (
-                        <div className="flex h-11 w-14 shrink-0 items-center justify-center bg-white/5 text-[10px] text-white/30">
-                          No Img
+                        <div
+                          className="flex h-11 w-14 shrink-0 items-center justify-center bg-white/[0.06] text-white/55"
+                          title="Gambar tidak tersedia"
+                        >
+                          <ImageIcon className="h-4 w-4" />
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
@@ -2874,13 +3000,21 @@ export function StudioWorkspace({
                       Bantu tulis otomatis
                     </span>
                     <div className="flex items-center gap-2">
-                      {aiApiKey.trim() && (
+                      {aiApiKey.trim() ? (
                         <span
                           className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/75"
                           title="API Key tersimpan di browser"
                         >
-                          <span className="h-1.5 w-1.5 bg-[#B9F005]" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#89B304]" />
                           Key siap
+                        </span>
+                      ) : (
+                        <span
+                          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/65"
+                          title="API Key browser belum diisi"
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-white/40" />
+                          Key belum diatur
                         </span>
                       )}
                       <button
@@ -4362,9 +4496,18 @@ export function StudioWorkspace({
                     rows={Math.max(4, Math.min(10, (draft.caption?.split("\n").length || 3) + 1))}
                     style={{ fieldSizing: "content" } as React.CSSProperties}
                     value={draft.caption}
-                    onChange={(e) =>
-                      setDraft((p) => ({ ...p, caption: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCaptionsByFormat((prev) => ({
+                        ...prev,
+                        [draft.template]: val,
+                      }));
+                      setCaptionDirtyByFormat((prev) => ({
+                        ...prev,
+                        [draft.template]: true,
+                      }));
+                      setDraft((p) => ({ ...p, caption: val }));
+                    }}
                     className="w-full resize-none bg-[#0C0F0A] p-3 text-xs leading-relaxed text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
                   />
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -4390,14 +4533,23 @@ export function StudioWorkspace({
                       <button
                         key={pack.label}
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          const nextVal = draft.caption.includes(pack.label)
+                            ? draft.caption
+                            : `${draft.caption.trim()}\n\n${pack.tags}`.trim();
+                          setCaptionsByFormat((prev) => ({
+                            ...prev,
+                            [draft.template]: nextVal,
+                          }));
+                          setCaptionDirtyByFormat((prev) => ({
+                            ...prev,
+                            [draft.template]: true,
+                          }));
                           setDraft((p) => ({
                             ...p,
-                            caption: p.caption.includes(pack.label)
-                              ? p.caption
-                              : `${p.caption.trim()}\n\n${pack.tags}`.trim(),
-                          }))
-                        }
+                            caption: nextVal,
+                          }));
+                        }}
                         className="cursor-pointer bg-[#0C0F0A] px-2 py-0.5 text-[11px] text-white/75 transition hover:text-[#B9F005]"
                       >
                         + {pack.label}
@@ -4777,31 +4929,34 @@ export function StudioWorkspace({
           }`}
         >
           <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4">
-            <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2">
               {!articlePanelOpen && (
                 <button
                   type="button"
                   onClick={() => setArticlePanelOpen(true)}
                   title="Buka panel artikel"
-                  className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.08] px-2 py-1 text-[11px] font-medium text-white/85 transition hover:bg-white/15 hover:text-white"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 bg-white/[0.08] px-2 py-1 text-[11px] font-medium text-white/85 transition hover:bg-white/15 hover:text-white"
                 >
                   <PanelLeftOpen className="h-3.5 w-3.5" />
                   <span>Artikel</span>
                 </button>
               )}
-              <h2 className="text-xs font-semibold text-white">Preview</h2>
-              <span className="hidden text-[11px] text-white/65 sm:inline">
+              <h2 className="shrink-0 text-xs font-semibold text-white">
+                Preview
+              </h2>
+              <span className="hidden truncate text-[11px] text-white/65 sm:inline">
                 {draft.template === "reels"
-                  ? "9:16 · 1080×1920"
-                  : draft.template === "quote" && (draft.quoteAspect ?? "story") === "story"
-                    ? "9:16 · 1080×1920"
-                    : "4:5 · 1080×1350"}
+                  ? "9:16 · 1080×1920 · IG Reels / TikTok / Shorts"
+                  : draft.template === "quote" &&
+                      (draft.quoteAspect ?? "story") === "story"
+                    ? "9:16 · 1080×1920 · Instagram Story"
+                    : "4:5 · 1080×1350 · Instagram Feed / Carousel"}
               </span>
             </div>
             <button
               type="button"
               onClick={() => setQueueDrawerOpen(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 bg-white/[0.08] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-white/15"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 bg-white/[0.08] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-white/15"
               title="Buka drawer antrean jadwal"
             >
               <CalendarClock className="h-3.5 w-3.5 text-white/75" />
@@ -4819,14 +4974,7 @@ export function StudioWorkspace({
           </div>
 
           <div className="flex flex-1 min-h-0 flex-col overflow-hidden p-3">
-            <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-white/80">
-                {draft.template === "reels"
-                  ? "IG Reels / TikTok / Shorts"
-                  : draft.template === "quote" && (draft.quoteAspect ?? "story") === "story"
-                    ? "Instagram Story"
-                    : "Instagram Feed / Carousel"}
-              </span>
+            <div className="mb-2 flex shrink-0 flex-wrap items-center justify-end gap-2">
 
               {/* Export & View Controls (stable single-line toolbar, Download options consolidated) */}
               <div className="flex shrink-0 items-center gap-1.5">
@@ -5030,7 +5178,7 @@ export function StudioWorkspace({
 
             {/* Canvas Preview Area — Darkroom Artboard Stage (fit-to-screen, zero bottom clipping) */}
             <div
-              className={`flex-1 min-h-0 bg-[#060805] p-2 ${
+              className={`relative flex-1 min-h-0 bg-[#060805] p-2 ${
                 (draft.template === "release" || draft.template === "event") &&
                 multiPreviewMode === "grid"
                   ? "overflow-y-auto"
@@ -5042,6 +5190,35 @@ export function StudioWorkspace({
                 backgroundSize: "20px 20px",
               }}
             >
+            {((draft.template === "release" && draft.releaseLead.length > 220) ||
+              (draft.template === "carousel" &&
+                draft.coverHeadline.length > 140)) && (
+              <div className="mb-1.5 flex shrink-0 items-center justify-between gap-2 bg-amber-500/15 px-2.5 py-1 text-[11px] text-amber-200">
+                <span>Teks terlalu kecil di feed IG</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft((p) =>
+                      p.template === "release"
+                        ? {
+                            ...p,
+                            releaseLead: summarizeToLimit(p.releaseLead, 180),
+                          }
+                        : {
+                            ...p,
+                            coverHeadline: summarizeToLimit(
+                              p.coverHeadline,
+                              110
+                            ),
+                          }
+                    )
+                  }
+                  className="cursor-pointer bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-white/25"
+                >
+                  Ringkas otomatis
+                </button>
+              </div>
+            )}
             {draft.template === "carousel" && (
               <div className="flex h-full min-h-0 flex-col gap-4">
                 <FitArtboard
@@ -5285,50 +5462,79 @@ export function StudioWorkspace({
                             m === "single" ? "grid" : "single"
                           )
                         }
-                        title="Tukar tampilan fokus atau semua slide"
+                        title={
+                          multiPreviewMode === "grid"
+                            ? "Kembali ke tampilan 1 slide"
+                            : "Tampilkan semua slide dalam grid"
+                        }
                         className={`cursor-pointer px-2 py-1 text-[11px] font-medium transition ${
                           multiPreviewMode === "grid"
                             ? "bg-white/15 text-white"
                             : "bg-white/[0.06] text-white/80 hover:bg-white/15 hover:text-white"
                         }`}
                       >
-                        {multiPreviewMode === "grid" ? "Fokus" : "Grid"}
+                        {multiPreviewMode === "grid"
+                          ? "Fokus 1 Slide"
+                          : "Semua Slide"}
                       </button>
                     )}
                     {multiSlides.length > 1 && (
                       <button
                         type="button"
                         onClick={() => {
-                          if (draft.template === "event") {
-                            const initial = createInitialEventSlides();
-                            lastEventIndexRef.current = 0;
-                            setActiveEventIndex(0);
-                            setEventSlides(initial);
-                            setDraft((prev) =>
-                              applyReleaseSlideToDraft(prev, initial[0])
-                            );
-                            return;
-                          }
-                          const activeArticle = feedArticles.find(
-                            (a) => a.id === selectedId
-                          );
-                          const freshSlide = toReleaseSlide(
-                            activeArticle
-                              ? buildDraftFromArticle(activeArticle)
-                              : draft,
-                            activeArticle
-                          );
-                          lastReleaseIndexRef.current = 0;
-                          setActiveReleaseIndex(0);
-                          setReleaseSlides([freshSlide]);
-                          setDraft((prev) =>
-                            applyReleaseSlideToDraft(prev, freshSlide)
-                          );
+                          const prevSlides = [...multiSlides];
+                          const prevIdx = activeMultiIndex;
+                          setConfirmDialog({
+                            title: "Reset daftar slide",
+                            description: `Hapus ${multiSlides.length - 1} slide tambahan dan mulai ulang dari 1 slide? Anda bisa mengembalikannya lewat tombol Undo.`,
+                            confirmLabel: "Reset slide",
+                            destructive: true,
+                            onConfirm: () => {
+                              if (draft.template === "event") {
+                                const initial = createInitialEventSlides();
+                                lastEventIndexRef.current = 0;
+                                setActiveEventIndex(0);
+                                setEventSlides(initial);
+                                setDraft((prev) =>
+                                  applyReleaseSlideToDraft(prev, initial[0])
+                                );
+                              } else {
+                                const activeArticle = feedArticles.find(
+                                  (a) => a.id === selectedId
+                                );
+                                const freshSlide = toReleaseSlide(
+                                  activeArticle
+                                    ? buildDraftFromArticle(activeArticle)
+                                    : draft,
+                                  activeArticle
+                                );
+                                lastReleaseIndexRef.current = 0;
+                                setActiveReleaseIndex(0);
+                                setReleaseSlides([freshSlide]);
+                                setDraft((prev) =>
+                                  applyReleaseSlideToDraft(prev, freshSlide)
+                                );
+                              }
+                              notifyFeedback(true, "Daftar slide direset.", {
+                                label: "Undo",
+                                onUndo: () => {
+                                  setMultiSlides(prevSlides);
+                                  setActiveMultiIndex(prevIdx);
+                                  setDraft((p) =>
+                                    applyReleaseSlideToDraft(
+                                      p,
+                                      prevSlides[prevIdx]
+                                    )
+                                  );
+                                },
+                              });
+                            },
+                          });
                         }}
-                        className="cursor-pointer bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-red-300/85 transition hover:bg-red-500/20 hover:text-red-200"
-                        title="Bersihkan antrean slide dan mulai ulang"
+                        className="cursor-pointer bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-red-300/90 transition hover:bg-red-500/20 hover:text-red-200"
+                        title="Hapus semua slide tambahan dan mulai ulang dari 1 slide"
                       >
-                        Reset
+                        Reset Slide
                       </button>
                     )}
                   </div>
