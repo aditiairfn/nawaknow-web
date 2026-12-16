@@ -13,6 +13,7 @@ import {
   Download,
   Film,
   Flame,
+  HelpCircle,
   ImagePlus,
   Link2,
   Loader2,
@@ -22,6 +23,7 @@ import {
   Send,
   Sparkles,
   Trash2,
+  Undo2,
   Upload,
 } from "lucide-react";
 
@@ -406,49 +408,6 @@ function CarouselSlidePreviewThumb({
   );
 }
 
-function SingleSlidePreviewThumb({
-  template,
-  draft,
-  palette,
-}: {
-  template: "chart" | "quote" | "reels";
-  draft: StudioDraft;
-  palette: PalettePreset;
-}) {
-  const thumbRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      const draw = async () => {
-        if (cancelled || !thumbRef.current) return;
-        if (template === "chart") {
-          await renderChartSlide(thumbRef.current, draft, palette);
-        } else if (template === "quote") {
-          await renderQuoteSlide(thumbRef.current, draft, palette);
-        } else {
-          await renderReelsCanvas(thumbRef.current, draft, palette, {
-            transparent: false,
-            showHook: true,
-          });
-        }
-      };
-      void draw();
-    }, 90);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [template, draft, palette]);
-
-  return (
-    <canvas
-      ref={thumbRef}
-      className="h-full w-full object-contain"
-    />
-  );
-}
-
 function FitArtboard({
   width,
   height,
@@ -467,7 +426,7 @@ function FitArtboard({
     const el = stageRef.current;
     if (!el) return;
     const update = () => {
-      const pad = 12;
+      const pad = 16;
       const w = Math.max(120, el.clientWidth - pad);
       const h = Math.max(120, el.clientHeight - pad);
       setScale(Math.min(w / width, h / height, 1));
@@ -625,7 +584,6 @@ export function StudioWorkspace({
   const alsoPostToFacebook = targetFacebook;
   const [postMenuOpen, setPostMenuOpen] = useState(false);
   const postMenuFirstItemRef = useRef<HTMLButtonElement | null>(null);
-  const postMenuSecondItemRef = useRef<HTMLButtonElement | null>(null);
   const [postTargetResults, setPostTargetResults] = useState<{
     instagram?: { ok: boolean; message: string };
     facebook?: { ok: boolean; message: string };
@@ -657,14 +615,30 @@ export function StudioWorkspace({
   const [actionFeedback, setActionFeedback] = useState<{
     ok: boolean;
     message: string;
+    undo?: { label: string; onUndo: () => void };
   } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    description: string;
+    confirmLabel?: string;
+    destructive?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
+  const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [loadingTop5Chart, setLoadingTop5Chart] = useState(false);
 
-  const notifyFeedback = (ok: boolean, message: string) => {
-    setActionFeedback({ ok, message });
-    setTimeout(() => {
-      setActionFeedback((cur) => (cur?.message === message ? null : cur));
-    }, 4000);
+  const notifyFeedback = (
+    ok: boolean,
+    message: string,
+    undo?: { label: string; onUndo: () => void }
+  ) => {
+    setActionFeedback({ ok, message, undo });
+    setTimeout(
+      () => {
+        setActionFeedback((cur) => (cur?.message === message ? null : cur));
+      },
+      undo ? 6000 : 4000
+    );
   };
 
   const slide1Ref = useRef<HTMLCanvasElement | null>(null);
@@ -1036,7 +1010,15 @@ export function StudioWorkspace({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (e.key === "Escape") {
+        setShortcutHelpOpen(false);
+        setConfirmDialog(null);
+        setPostMenuOpen(false);
+        setAutoMenuOpen(false);
+        setScheduleOpen(false);
+        setPostConfirmOpen(false);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -1047,6 +1029,12 @@ export function StudioWorkspace({
       ) {
         return;
       }
+      if (e.key === "?") {
+        e.preventDefault();
+        setShortcutHelpOpen((v) => !v);
+        return;
+      }
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       if (draft.template === "carousel") {
         const count = draft.carouselSlideCount ?? 2;
         if (count <= 1) return;
@@ -2422,6 +2410,15 @@ export function StudioWorkspace({
                   MODE UJI — tidak ada yang dikirim
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => setShortcutHelpOpen(true)}
+                title="Daftar shortcut keyboard (?)"
+                aria-label="Daftar shortcut keyboard"
+                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center bg-white/[0.06] text-white/75 transition hover:bg-white/15 hover:text-white"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+              </button>
               {scheduleQueue.some((i) => i.status === "PENDING") && (
                 <span className="inline-flex items-center gap-1 bg-[#B9F005]/15 px-2 py-0.5 text-[11px] font-medium text-[#B9F005]">
                   <CalendarClock className="h-3 w-3" />
@@ -2529,7 +2526,7 @@ export function StudioWorkspace({
                     className={`cursor-pointer py-1 text-center text-[11px] font-medium transition ${
                       categoryFilter === cat.id
                         ? "bg-white/15 text-white"
-                        : "text-white/55 hover:text-white"
+                        : "text-white/70 hover:text-white"
                     }`}
                   >
                     {cat.label}
@@ -2552,7 +2549,7 @@ export function StudioWorkspace({
                       className={`cursor-pointer px-2 py-1 text-[11px] font-medium transition ${
                         statusFilter === tab.id
                           ? "bg-[#B9F005] text-[#0C0F0A]"
-                          : "text-white/55 hover:text-white"
+                          : "text-white/70 hover:text-white"
                       }`}
                     >
                       {tab.label}
@@ -2567,28 +2564,33 @@ export function StudioWorkspace({
                         const tplLabel =
                           TEMPLATE_OPTIONS.find((t) => t.id === draft.template)
                             ?.label || draft.template;
-                        if (
-                          !window.confirm(
-                            `Tandai ${filteredArticles.length} artikel sebagai Selesai di format ${tplLabel}?`
-                          )
-                        ) {
-                          return;
-                        }
+                        const count = filteredArticles.length;
                         const idsToMark = filteredArticles.map((a) => a.id);
-                        setDoneByFormat((prev) => {
-                          const current = prev[draft.template] || [];
-                          const nextList = Array.from(
-                            new Set([...current, ...idsToMark])
-                          );
-                          try {
-                            localStorage.setItem(
-                              `nawa-studio-done-v2-${draft.template}`,
-                              JSON.stringify(nextList)
+                        setConfirmDialog({
+                          title: "Tandai selesai massal",
+                          description: `Tandai ${count} artikel yang tampil sebagai Selesai di format ${tplLabel}?`,
+                          confirmLabel: `Tandai ${count} selesai`,
+                          onConfirm: () => {
+                            setDoneByFormat((prev) => {
+                              const current = prev[draft.template] || [];
+                              const nextList = Array.from(
+                                new Set([...current, ...idsToMark])
+                              );
+                              try {
+                                localStorage.setItem(
+                                  `nawa-studio-done-v2-${draft.template}`,
+                                  JSON.stringify(nextList)
+                                );
+                              } catch {
+                                // ignore
+                              }
+                              return { ...prev, [draft.template]: nextList };
+                            });
+                            notifyFeedback(
+                              true,
+                              `${count} artikel ditandai selesai di ${tplLabel}.`
                             );
-                          } catch {
-                            // ignore
-                          }
-                          return { ...prev, [draft.template]: nextList };
+                          },
                         });
                       }}
                       className="cursor-pointer bg-white/[0.05] px-2 py-1 text-[11px] font-medium text-white/65 transition hover:text-white"
@@ -2612,13 +2614,13 @@ export function StudioWorkspace({
                 </div>
               </div>
               <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-white/40" />
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-white/70" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari judul, artis, atau gigs..."
-                  className="w-full bg-[#0C0F0A] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-white/40 focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                  className="w-full bg-[#0C0F0A] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-white/65 focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
                 />
               </div>
             </div>
@@ -2626,11 +2628,11 @@ export function StudioWorkspace({
             <div className="min-h-[240px] flex-1 space-y-1 overflow-y-auto bg-[#0C0F0A] p-1.5 pb-4">
               {filteredArticles.length === 0 ? (
                 <div className="flex h-full min-h-[200px] flex-col items-center justify-center px-4 py-8 text-center">
-                  <Search className="mb-2.5 h-6 w-6 text-white/35" />
+                  <Search className="mb-2.5 h-6 w-6 text-white/70" />
                   <p className="text-xs font-medium text-white/80">
                     Tidak ada artikel yang cocok
                   </p>
-                  <p className="mt-1 text-[11px] text-white/55">
+                  <p className="mt-1 text-[11px] text-white/70">
                     Ubah filter atau tarik data terbaru dari feed.
                   </p>
                   <div className="mt-4 flex items-center gap-2">
@@ -2731,7 +2733,7 @@ export function StudioWorkspace({
                           type="button"
                           title="Tandai selesai"
                           onClick={() => toggleArticleDone(item.id)}
-                          className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center text-white/45 opacity-0 transition hover:text-[#B9F005] group-hover:opacity-100"
+                          className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center text-white/70 opacity-0 transition hover:text-[#B9F005] group-hover:opacity-100"
                         >
                           <Check className="h-3.5 w-3.5" />
                         </button>
@@ -2740,7 +2742,7 @@ export function StudioWorkspace({
                           type="button"
                           title="Kembalikan ke belum dibuat"
                           onClick={() => toggleArticleDone(item.id)}
-                          className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center text-white/35 opacity-0 transition hover:text-white group-hover:opacity-100"
+                          className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center text-white/70 opacity-0 transition hover:text-white group-hover:opacity-100"
                         >
                           <RefreshCw className="h-3 w-3" />
                         </button>
@@ -2842,7 +2844,7 @@ export function StudioWorkspace({
                           <button
                             type="button"
                             onClick={() => setShowAiKeyInput(false)}
-                            className="cursor-pointer text-[11px] text-white/60 hover:text-white"
+                            className="cursor-pointer text-[11px] text-white/70 hover:text-white"
                           >
                             Tutup
                           </button>
@@ -2860,7 +2862,7 @@ export function StudioWorkspace({
                             }
                           }}
                           placeholder="Tempel API key di sini..."
-                          className="w-full bg-[#11140E] px-2.5 py-1.5 text-xs text-white placeholder:text-white/40 focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                          className="w-full bg-[#11140E] px-2.5 py-1.5 text-xs text-white placeholder:text-white/65 focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
                         />
                       </div>
                     </div>
@@ -2906,7 +2908,7 @@ export function StudioWorkspace({
 
                 <div className="grid grid-cols-2 gap-3 border-t border-white/15 pt-3">
                   <div>
-                    <p className="mb-1.5 text-[11px] text-white/55">
+                    <p className="mb-1.5 text-[11px] text-white/70">
                       Warna Pita / Bar Utama
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -2939,7 +2941,7 @@ export function StudioWorkspace({
                   </div>
 
                   <div>
-                    <p className="mb-1.5 text-[11px] text-white/55">
+                    <p className="mb-1.5 text-[11px] text-white/70">
                       Background Slide 2
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -3145,7 +3147,7 @@ export function StudioWorkspace({
                   />
                 </div>
                 <div>
-                  <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                  <div className="mb-1 flex justify-between text-[10px] text-white/70">
                     <span>Teks Y</span>
                     <span>{draft.textOffsetY}px</span>
                   </div>
@@ -3165,7 +3167,7 @@ export function StudioWorkspace({
                   />
                 </div>
                 <div>
-                  <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                  <div className="mb-1 flex justify-between text-[10px] text-white/70">
                     <span>Ukuran</span>
                     <span>{Math.round(draft.textSizeScale * 100)}%</span>
                   </div>
@@ -3409,12 +3411,12 @@ export function StudioWorkspace({
 
             {draft.template === "event" && (
               <>
-                <div className="space-y-2 rounded-none border border-white/15 bg-[#0C0F0A] p-3">
+                <div className="space-y-2 bg-[#0C0F0A] p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium text-white">
                       Cari Agenda Konser / Gigs
                     </span>
-                    <span className="text-[10px] text-white/45">
+                    <span className="text-[10px] text-white/70">
                       {eventSearchMode === "cse"
                         ? "Google Custom Search"
                         : "Google News RSS (Fallback)"}
@@ -3449,7 +3451,7 @@ export function StudioWorkspace({
                         }
                       }}
                       placeholder="Cari kota, festival, atau jadwal konser..."
-                      className="min-w-0 flex-1 rounded-none border border-white/15 bg-[#11140E] px-2.5 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                      className="min-w-0 flex-1 bg-[#11140E] px-2.5 py-1.5 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                     />
                     <button
                       type="button"
@@ -3473,13 +3475,13 @@ export function StudioWorkspace({
                       {eventSearchResults.map((ev) => (
                         <div
                           key={ev.id}
-                          className="flex items-start justify-between gap-2 rounded-none border border-white/15 bg-[#11140E] p-2"
+                          className="flex items-start justify-between gap-2 bg-[#11140E] p-2"
                         >
                           <div className="min-w-0 flex-1">
                             <p className="line-clamp-2 text-[11px] font-medium text-white">
                               {ev.title}
                             </p>
-                            <p className="mt-0.5 text-[10px] text-white/45">
+                            <p className="mt-0.5 text-[10px] text-white/70">
                               {ev.source}
                             </p>
                           </div>
@@ -3501,7 +3503,7 @@ export function StudioWorkspace({
                 {multiSlides[activeMultiIndex]?.eventIsCover ? (
                   <>
                     <div>
-                      <label className="mb-1 block text-[11px] text-white/60">
+                      <label className="mb-1 block text-[11px] text-white/70">
                         Judul Cover Weekly Gigs (Slide 1)
                       </label>
                       <input
@@ -3514,11 +3516,11 @@ export function StudioWorkspace({
                           }))
                         }
                         placeholder="WEEKLY GIGS!"
-                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] text-white/60">
+                      <label className="mb-1 block text-[11px] text-white/70">
                         Subjudul / Periode Tanggal & Kota
                       </label>
                       <textarea
@@ -3531,14 +3533,14 @@ export function StudioWorkspace({
                           }))
                         }
                         placeholder="14–20 DESEMBER 2026 • JAKARTA, BANDUNG, YOGYA"
-                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                   </>
                 ) : (
                   <>
                     <div>
-                      <label className="mb-1 block text-[11px] text-white/60">
+                      <label className="mb-1 block text-[11px] text-white/70">
                         Tanggal & Kota (Pill Badge)
                       </label>
                       <input
@@ -3551,11 +3553,11 @@ export function StudioWorkspace({
                           }))
                         }
                         placeholder="Contoh: SAB, 19 DES • JAKARTA"
-                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] text-white/60">
+                      <label className="mb-1 block text-[11px] text-white/70">
                         Nama Event (Apfel Grotezk Bold)
                       </label>
                       <textarea
@@ -3565,11 +3567,11 @@ export function StudioWorkspace({
                           setDraft((p) => ({ ...p, eventTitle: e.target.value }))
                         }
                         placeholder="Contoh: Synchronize Fest Pre-Party 2026"
-                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] text-white/60">
+                      <label className="mb-1 block text-[11px] text-white/70">
                         Venue, HTM & Lineup
                       </label>
                       <textarea
@@ -3579,11 +3581,11 @@ export function StudioWorkspace({
                           setDraft((p) => ({ ...p, eventMeta: e.target.value }))
                         }
                         placeholder="Contoh: M Bloc Space • HTM Rp150K • Reality Club, Hindia"
-                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] text-white/60">
+                      <label className="mb-1 block text-[11px] text-white/70">
                         Tag Akun IG Event / EO Slide {activeMultiIndex + 1} (Opsional)
                       </label>
                       <input
@@ -3600,11 +3602,11 @@ export function StudioWorkspace({
                           );
                         }}
                         placeholder="Contoh: @synchronizefest, @mblocspace"
-                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] text-white/60">
+                      <label className="mb-1 block text-[11px] text-white/70">
                         Blurb Footer WEEKLY GIGS!
                       </label>
                       <textarea
@@ -3613,7 +3615,7 @@ export function StudioWorkspace({
                         onChange={(e) =>
                           setDraft((p) => ({ ...p, eventBlurb: e.target.value }))
                         }
-                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                        className="w-full bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                   </>
@@ -3632,7 +3634,7 @@ export function StudioWorkspace({
                       className={`text-[11px] font-medium ${
                         draft.releaseLead.length > 180
                           ? "text-[#FF8E72]"
-                          : "text-white/60"
+                          : "text-white/70"
                       }`}
                     >
                       {draft.releaseLead.length} / 180
@@ -3647,13 +3649,13 @@ export function StudioWorkspace({
                     }
                     className="w-full resize-none bg-[#0C0F0A] px-3 py-2 text-xs leading-relaxed text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
                   />
-                  <p className="mt-1 text-[11px] text-white/60">
+                  <p className="mt-1 text-[11px] text-white/70">
                     Format: <code className="text-white/80">**Nama Artis**</code> bold,{" "}
                     <code className="text-white/80">*“Judul Lagu”*</code> miring bold.
                   </p>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
+                  <label className="mb-1 block text-[11px] text-white/70">
                     Tag Akun IG Artis Slide {activeReleaseIndex + 1} (Opsional)
                   </label>
                   <input
@@ -3670,14 +3672,14 @@ export function StudioWorkspace({
                       );
                     }}
                     placeholder="Contoh: @realityclub, @hindia (pisah koma jika lebih dari 1)"
-                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                    className="w-full bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                   />
-                  <p className="mt-1 text-[10px] text-white/45">
+                  <p className="mt-1 text-[10px] text-white/70">
                     Akun IG akan otomatis di-tag di foto slide ini (pastikan username IG publik & valid).
                   </p>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
+                  <label className="mb-1 block text-[11px] text-white/70">
                     Blurb Footer NAWRELEASE!
                   </label>
                   <textarea
@@ -3686,7 +3688,7 @@ export function StudioWorkspace({
                     onChange={(e) =>
                       setDraft((p) => ({ ...p, releaseBlurb: e.target.value }))
                     }
-                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                    className="w-full bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
                   />
                 </div>
               </>
@@ -3694,7 +3696,7 @@ export function StudioWorkspace({
 
             {draft.template === "chart" && (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0C0F0A] px-3 py-2">
                   <span className="text-[11px] font-medium text-white/75">
                     Sumber Chart Indonesia
                   </span>
@@ -3716,7 +3718,7 @@ export function StudioWorkspace({
                       type="button"
                       disabled={loadingTop5Chart}
                       onClick={() => void loadTop5ChartData("apple")}
-                      className="inline-flex items-center gap-1.5 rounded-none border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 disabled:opacity-50"
                     >
                       Apple Music
                     </button>
@@ -3724,7 +3726,7 @@ export function StudioWorkspace({
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-[11px] text-white/60">
+                    <label className="mb-1 block text-[11px] text-white/70">
                       Judul Poster Chart
                     </label>
                     <input
@@ -3733,11 +3735,11 @@ export function StudioWorkspace({
                       onChange={(e) =>
                         setDraft((p) => ({ ...p, chartTitle: e.target.value }))
                       }
-                      className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                      className="w-full bg-[#0C0F0A] px-3 py-1.5 text-xs text-white focus:border-[#B9F005] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] text-white/60">
+                    <label className="mb-1 block text-[11px] text-white/70">
                       Tanggal / Periode
                     </label>
                     <input
@@ -3747,7 +3749,7 @@ export function StudioWorkspace({
                         setDraft((p) => ({ ...p, chartSubtitle: e.target.value }))
                       }
                       placeholder="15 DES 2026"
-                      className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                      className="w-full bg-[#0C0F0A] px-3 py-1.5 text-xs text-white focus:border-[#B9F005] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -3755,7 +3757,7 @@ export function StudioWorkspace({
                   {(draft.chartEntries || []).slice(0, 5).map((entry, idx) => (
                     <div
                       key={entry.rank}
-                      className="grid grid-cols-12 items-center gap-1.5 rounded-none border border-white/15 bg-[#0C0F0A] p-2"
+                      className="grid grid-cols-12 items-center gap-1.5 bg-[#0C0F0A] p-2"
                     >
                       <span className="col-span-1 text-center text-xs font-bold text-[#B9F005]">
                         #{idx + 1}
@@ -3813,11 +3815,11 @@ export function StudioWorkspace({
 
             {draft.template === "quote" && (
               <>
-                <div className="flex items-center justify-between rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2">
+                <div className="flex items-center justify-between bg-[#0C0F0A] px-3 py-2">
                   <span className="text-[11px] font-medium text-white/75">
                     Rasio Quote
                   </span>
-                  <div className="flex items-center gap-1 rounded-none border border-white/15 bg-[#11140E] p-0.5">
+                  <div className="flex items-center gap-1 bg-[#11140E] p-0.5">
                     {(
                       [
                         { id: "story", label: "9:16 Story" },
@@ -3835,7 +3837,7 @@ export function StudioWorkspace({
                           className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
                             active
                               ? "bg-[#B9F005] text-[#0C0F0A]"
-                              : "text-white/60 hover:text-white"
+                              : "text-white/70 hover:text-white"
                           }`}
                         >
                           {opt.label}
@@ -3845,7 +3847,7 @@ export function StudioWorkspace({
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
+                  <label className="mb-1 block text-[11px] text-white/70">
                     Kutipan / Lirik / Statement
                   </label>
                   <textarea
@@ -3855,11 +3857,11 @@ export function StudioWorkspace({
                       setDraft((p) => ({ ...p, quoteText: e.target.value }))
                     }
                     placeholder="Tulis kutipan lirik atau statement artis..."
-                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                    className="w-full bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
+                  <label className="mb-1 block text-[11px] text-white/70">
                     Nama Artis / Narasumber
                   </label>
                   <input
@@ -3869,11 +3871,11 @@ export function StudioWorkspace({
                       setDraft((p) => ({ ...p, quoteAuthor: e.target.value }))
                     }
                     placeholder="Contoh: Hindia / Reality Club"
-                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                    className="w-full bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
+                  <label className="mb-1 block text-[11px] text-white/70">
                     Konteks / Judul Lagu / Sumber
                   </label>
                   <input
@@ -3883,7 +3885,7 @@ export function StudioWorkspace({
                       setDraft((p) => ({ ...p, quoteContext: e.target.value }))
                     }
                     placeholder="Contoh: Wawancara Nawaknow • 2026"
-                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                    className="w-full bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                   />
                 </div>
               </>
@@ -3892,7 +3894,7 @@ export function StudioWorkspace({
             {draft.template === "reels" && (
               <>
                 <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
+                  <label className="mb-1 block text-[11px] text-white/70">
                     Teks Hook 3 Detik Pertama (Otomatis UPPERCASE)
                   </label>
                   <textarea
@@ -3901,7 +3903,7 @@ export function StudioWorkspace({
                     onChange={(e) =>
                       setDraft((p) => ({ ...p, reelsHook: e.target.value }))
                     }
-                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs font-bold uppercase text-white focus:border-[#B9F005] focus:outline-none"
+                    className="w-full bg-[#0C0F0A] px-3 py-2 text-xs font-bold uppercase text-white focus:border-[#B9F005] focus:outline-none"
                   />
                   {aiHookOptions.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -3926,7 +3928,7 @@ export function StudioWorkspace({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
+                  <label className="mb-1 block text-[11px] text-white/70">
                     Watermark Credit Uploader (Otomatis terisi dari link)
                   </label>
                   <input
@@ -3936,10 +3938,10 @@ export function StudioWorkspace({
                       setDraft((p) => ({ ...p, videoCredit: e.target.value }))
                     }
                     placeholder="Contoh: Video: @username"
-                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                    className="w-full bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                   />
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[10px] text-white/50">Posisi:</span>
+                    <span className="text-[10px] text-white/70">Posisi:</span>
                     {(
                       [
                         { id: "top-left", label: "Kiri Atas" },
@@ -3957,7 +3959,7 @@ export function StudioWorkspace({
                         className={`rounded border px-2 py-0.5 text-[10px] font-medium transition ${
                           draft.watermarkCorner === pos.id
                             ? "border-[#B9F005] bg-[#B9F005]/15 text-[#B9F005]"
-                            : "border-white/15 bg-[#0C0F0A] text-white/60 hover:text-white"
+                            : "border-white/15 bg-[#0C0F0A] text-white/70 hover:text-white"
                         }`}
                       >
                         {pos.label}
@@ -3966,7 +3968,7 @@ export function StudioWorkspace({
                   </div>
                 </div>
 
-                <div className="space-y-2.5 rounded-none border border-white/15 bg-[#0C0F0A] p-3">
+                <div className="space-y-2.5 bg-[#0C0F0A] p-3">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-xs font-medium text-white">
                       <Film className="h-3.5 w-3.5 text-[#B9F005]" />
@@ -3988,7 +3990,7 @@ export function StudioWorkspace({
 
                   <div className="flex gap-2">
                     <div className="relative flex-1">
-                      <Link2 className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-white/40" />
+                      <Link2 className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-white/70" />
                       <input
                         type="url"
                         value={videoSourceUrl}
@@ -4000,7 +4002,7 @@ export function StudioWorkspace({
                           }
                         }}
                         placeholder="Tempel link YT Shorts, MV, atau TikTok..."
-                        className="w-full rounded-none border border-white/15 bg-[#11140E] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full bg-[#11140E] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                     <Button
@@ -4023,7 +4025,7 @@ export function StudioWorkspace({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="mb-1 block text-[10px] text-white/50">
+                      <label className="mb-1 block text-[10px] text-white/70">
                         Potong Mulai (Opsional, misal 00:30)
                       </label>
                       <input
@@ -4031,11 +4033,11 @@ export function StudioWorkspace({
                         value={videoStartTime}
                         onChange={(e) => setVideoStartTime(e.target.value)}
                         placeholder="00:30"
-                        className="w-full rounded-none border border-white/15 bg-[#11140E] px-2.5 py-1 text-xs text-white placeholder:text-white/30 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full bg-[#11140E] px-2.5 py-1 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[10px] text-white/50">
+                      <label className="mb-1 block text-[10px] text-white/70">
                         Potong Selesai (Opsional, misal 01:00)
                       </label>
                       <input
@@ -4043,7 +4045,7 @@ export function StudioWorkspace({
                         value={videoEndTime}
                         onChange={(e) => setVideoEndTime(e.target.value)}
                         placeholder="01:00"
-                        className="w-full rounded-none border border-white/15 bg-[#11140E] px-2.5 py-1 text-xs text-white placeholder:text-white/30 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full bg-[#11140E] px-2.5 py-1 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -4071,13 +4073,13 @@ export function StudioWorkspace({
                 </div>
 
                 {/* Viral YouTube Shorts Finder */}
-                <div className="space-y-2.5 rounded-none border border-white/15 bg-[#0C0F0A] p-3">
+                <div className="space-y-2.5 bg-[#0C0F0A] p-3">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-xs font-medium text-white">
                       <Flame className="h-3.5 w-3.5 text-[#FF8E72]" />
                       Cari Video Viral Shorts (YouTube)
                     </span>
-                    <span className="text-[10px] text-white/45">
+                    <span className="text-[10px] text-white/70">
                       30 hari terakhir • Urut views
                     </span>
                   </div>
@@ -4089,7 +4091,7 @@ export function StudioWorkspace({
                         type="button"
                         disabled={searchingShorts}
                         onClick={() => void handleSearchShorts(preset.query)}
-                        className="rounded-none border border-white/15 bg-[#11140E] px-2 py-1 text-[11px] text-white/80 transition hover:border-[#B9F005] hover:text-white disabled:opacity-50"
+                        className="bg-[#11140E] px-2 py-1 text-[11px] text-white/80 transition hover:border-[#B9F005] hover:text-white disabled:opacity-50"
                       >
                         {preset.label}
                       </button>
@@ -4098,7 +4100,7 @@ export function StudioWorkspace({
 
                   <div className="flex gap-2">
                     <div className="relative flex-1">
-                      <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-white/40" />
+                      <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-white/70" />
                       <input
                         type="text"
                         value={shortsQuery}
@@ -4110,7 +4112,7 @@ export function StudioWorkspace({
                           }
                         }}
                         placeholder="Cari artis, konser, atau topik musik..."
-                        className="w-full rounded-none border border-white/15 bg-[#11140E] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full bg-[#11140E] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/65 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                     <Button
@@ -4139,7 +4141,7 @@ export function StudioWorkspace({
                       {shortsResults.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center gap-2.5 rounded-none border border-white/15 bg-[#11140E] p-2"
+                          className="flex items-center gap-2.5 bg-[#11140E] p-2"
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
@@ -4151,7 +4153,7 @@ export function StudioWorkspace({
                             <p className="line-clamp-2 text-[11px] font-medium leading-snug text-white">
                               {item.title}
                             </p>
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-white/50">
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-white/70">
                               <span className="truncate max-w-[110px]">
                                 {item.uploader}
                               </span>
@@ -4201,7 +4203,7 @@ export function StudioWorkspace({
                     className={`text-[11px] font-medium ${
                       draft.caption.length > 2200
                         ? "text-red-400"
-                        : "text-white/60"
+                        : "text-white/70"
                     }`}
                   >
                     {draft.caption.length} / 2.200
@@ -4833,7 +4835,7 @@ export function StudioWorkspace({
                         );
                       }
                     }}
-                    className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                    className="h-8 cursor-pointer rounded-none bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20"
                   >
                     <Download className="mr-1.5 h-3.5 w-3.5" />
                     {(draft.quoteAspect ?? "story") === "story"
@@ -4869,7 +4871,7 @@ export function StudioWorkspace({
                     <Button
                       size="sm"
                       onClick={handleDownloadReelsTransparentPng}
-                      className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                      className="h-8 cursor-pointer rounded-none bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20"
                     >
                       <Download className="mr-1.5 h-3.5 w-3.5" />
                       PNG Transparan
@@ -4907,7 +4909,7 @@ export function StudioWorkspace({
               }}
             >
             {draft.template === "carousel" && (
-              <div className="flex h-full min-h-0 flex-col gap-2">
+              <div className="flex h-full min-h-0 flex-col gap-4">
                 <FitArtboard
                   width={1080}
                   height={1350}
@@ -4957,7 +4959,7 @@ export function StudioWorkspace({
                         return (
                           <div
                             key={idx}
-                            className={`group relative h-14 w-[45px] shrink-0 cursor-pointer overflow-hidden bg-[#0C0F0A] transition ${
+                            className={`group relative h-20 w-16 shrink-0 cursor-pointer overflow-hidden bg-[#0C0F0A] transition ${
                               active
                                 ? "ring-2 ring-[#B9F005]"
                                 : "ring-1 ring-white/15 hover:ring-white/40"
@@ -4970,7 +4972,7 @@ export function StudioWorkspace({
                               draft={draft}
                               palette={palette}
                             />
-                            <span className="pointer-events-none absolute bottom-0.5 left-0.5 bg-black/75 px-1 text-[9px] font-bold text-white">
+                            <span className="pointer-events-none absolute bottom-1 left-1 bg-black/80 px-1.5 py-0.5 text-[11px] font-bold text-white">
                               {idx + 1}
                             </span>
                             {idx > 0 && idx === count - 1 && (
@@ -4980,23 +4982,42 @@ export function StudioWorkspace({
                                 title={`Hapus Slide ${idx + 1}`}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  if (
-                                    !window.confirm(`Hapus Slide ${idx + 1}?`)
-                                  ) {
-                                    return;
-                                  }
-                                  const nextCount = (count - 1) as 1 | 2;
-                                  setDraft((p) => ({
-                                    ...p,
-                                    carouselSlideCount: nextCount,
-                                  }));
-                                  if (activeCarouselSlide >= nextCount) {
-                                    setActiveCarouselSlide(
-                                      (nextCount - 1) as 0 | 1
-                                    );
-                                  }
+                                  setConfirmDialog({
+                                    title: "Hapus slide",
+                                    description: `Hapus Slide ${idx + 1} dari Carousel Berita? Anda bisa mengembalikannya lewat tombol Undo.`,
+                                    confirmLabel: "Hapus slide",
+                                    destructive: true,
+                                    onConfirm: () => {
+                                      const prevCount = count;
+                                      const prevActive = activeCarouselSlide;
+                                      const nextCount = (count - 1) as 1 | 2;
+                                      setDraft((p) => ({
+                                        ...p,
+                                        carouselSlideCount: nextCount,
+                                      }));
+                                      if (activeCarouselSlide >= nextCount) {
+                                        setActiveCarouselSlide(
+                                          (nextCount - 1) as 0 | 1
+                                        );
+                                      }
+                                      notifyFeedback(
+                                        true,
+                                        `Slide ${idx + 1} dihapus.`,
+                                        {
+                                          label: "Undo",
+                                          onUndo: () => {
+                                            setDraft((p) => ({
+                                              ...p,
+                                              carouselSlideCount: prevCount,
+                                            }));
+                                            setActiveCarouselSlide(prevActive);
+                                          },
+                                        }
+                                      );
+                                    },
+                                  });
                                 }}
-                                className="absolute right-0.5 top-0.5 flex h-4 w-4 cursor-pointer items-center justify-center bg-black/80 text-[10px] text-white/80 opacity-0 transition group-hover:opacity-100 hover:bg-red-500 hover:text-white"
+                                className="absolute right-1 top-1 flex h-5 w-5 cursor-pointer items-center justify-center bg-black/80 text-xs text-white/85 opacity-0 transition group-hover:opacity-100 hover:bg-red-500 hover:text-white"
                               >
                                 ×
                               </button>
@@ -5018,9 +5039,9 @@ export function StudioWorkspace({
                           setActiveCarouselSlide((nextCount - 1) as 0 | 1 | 2);
                         }}
                         title="Tambah slide"
-                        className="flex h-14 w-[45px] shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 border border-dashed border-white/20 bg-[#0C0F0A] text-[10px] font-medium text-white/70 transition hover:border-[#B9F005] hover:text-white disabled:opacity-40"
+                        className="flex h-20 w-16 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 bg-white/[0.04] text-[11px] font-medium text-white/75 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
                       >
-                        <Plus className="h-3.5 w-3.5" />
+                        <Plus className="h-4 w-4" />
                         <span>Slide</span>
                       </button>
                     )}
@@ -5071,12 +5092,12 @@ export function StudioWorkspace({
             )}
 
             {(draft.template === "release" || draft.template === "event") && (
-              <div className="flex h-full min-h-0 flex-col gap-2">
+              <div className="flex h-full min-h-0 flex-col gap-4">
                 {/* Slim top utility bar */}
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 bg-[#11140E] px-2.5 py-1.5">
-                  <span className="text-xs font-medium text-white/80">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-[#11140E] px-3 py-2">
+                  <span className="text-xs font-medium text-white/85">
                     Slide {activeMultiIndex + 1}/{multiSlides.length}
-                    <span className="ml-2 text-[11px] text-white/45">
+                    <span className="ml-2 text-[11px] text-white/70">
                       (← → pindah slide)
                     </span>
                   </span>
@@ -5223,8 +5244,8 @@ export function StudioWorkspace({
                 )}
 
                 {/* Canva-style Bottom Slide Thumbnail Strip (Nawrelease & Weekly Gigs) */}
-                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-2.5 py-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-3 py-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-0.5">
                     {multiSlides.map((slide, idx) => {
                       const active = idx === activeMultiIndex;
                       return (
@@ -5235,7 +5256,7 @@ export function StudioWorkspace({
                             handleSelectReleaseSlide(idx);
                           }}
                           title={`${idx + 1}. ${slide.title || "Untitled"}`}
-                          className={`relative h-14 w-[45px] shrink-0 cursor-pointer overflow-hidden bg-[#0C0F0A] transition ${
+                          className={`relative h-20 w-16 shrink-0 cursor-pointer overflow-hidden bg-[#0C0F0A] transition ${
                             active
                               ? "ring-2 ring-[#B9F005]"
                               : "ring-1 ring-white/15 hover:ring-white/40"
@@ -5247,7 +5268,7 @@ export function StudioWorkspace({
                             palette={palette}
                             isEventMode={draft.template === "event"}
                           />
-                          <span className="pointer-events-none absolute bottom-0.5 left-0.5 bg-black/75 px-1 text-[9px] font-bold text-white">
+                          <span className="pointer-events-none absolute bottom-1 left-1 bg-black/80 px-1.5 py-0.5 text-[11px] font-bold text-white">
                             {idx + 1}
                           </span>
                         </button>
@@ -5258,9 +5279,9 @@ export function StudioWorkspace({
                       disabled={multiSlides.length >= 10}
                       onClick={handleAddBlankReleaseSlide}
                       title="Tambah slide baru"
-                      className="flex h-14 w-[45px] shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 border border-dashed border-white/20 bg-[#0C0F0A] text-[10px] font-medium text-white/70 transition hover:border-[#B9F005] hover:text-white disabled:opacity-35"
+                      className="flex h-20 w-16 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 bg-white/[0.04] text-[11px] font-medium text-white/75 transition hover:bg-white/10 hover:text-white disabled:opacity-35"
                     >
-                      <Plus className="h-3.5 w-3.5" />
+                      <Plus className="h-4 w-4" />
                       <span>Slide</span>
                     </button>
                   </div>
@@ -5272,7 +5293,7 @@ export function StudioWorkspace({
                       disabled={multiSlides.length <= 1 || activeMultiIndex === 0}
                       onClick={() => handleMoveReleaseSlide(activeMultiIndex, -1)}
                       title="Geser slide aktif ke kiri"
-                      className="cursor-pointer px-1.5 py-1 text-xs text-white/80 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
+                      className="cursor-pointer px-2 py-1 text-xs text-white/80 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
                     >
                       ←
                     </button>
@@ -5284,7 +5305,7 @@ export function StudioWorkspace({
                       }
                       onClick={() => handleMoveReleaseSlide(activeMultiIndex, 1)}
                       title="Geser slide aktif ke kanan"
-                      className="cursor-pointer px-1.5 py-1 text-xs text-white/80 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
+                      className="cursor-pointer px-2 py-1 text-xs text-white/80 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
                     >
                       →
                     </button>
@@ -5293,7 +5314,7 @@ export function StudioWorkspace({
                       disabled={multiSlides.length >= 10}
                       onClick={() => handleDuplicateReleaseSlide(activeMultiIndex)}
                       title="Duplikat slide aktif"
-                      className="cursor-pointer p-1 text-white/80 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                      className="cursor-pointer p-1.5 text-white/80 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
                     >
                       <Copy className="h-3.5 w-3.5" />
                     </button>
@@ -5301,14 +5322,42 @@ export function StudioWorkspace({
                       type="button"
                       disabled={multiSlides.length <= 1}
                       onClick={() => {
-                        if (
-                          window.confirm(`Hapus Slide ${activeMultiIndex + 1}?`)
-                        ) {
-                          handleRemoveReleaseSlide(activeMultiIndex);
-                        }
+                        const tplLabel =
+                          draft.template === "event"
+                            ? "Weekly Gigs"
+                            : "Nawrelease";
+                        const targetSlide = multiSlides[activeMultiIndex];
+                        const prevSlides = [...multiSlides];
+                        const prevIdx = activeMultiIndex;
+                        setConfirmDialog({
+                          title: "Hapus slide",
+                          description: `Hapus Slide ${prevIdx + 1} (${targetSlide?.title || "Slide"}) dari ${tplLabel}? Anda bisa mengembalikannya lewat tombol Undo.`,
+                          confirmLabel: "Hapus slide",
+                          destructive: true,
+                          onConfirm: () => {
+                            handleRemoveReleaseSlide(prevIdx);
+                            notifyFeedback(
+                              true,
+                              `Slide ${prevIdx + 1} dihapus.`,
+                              {
+                                label: "Undo",
+                                onUndo: () => {
+                                  setMultiSlides(prevSlides);
+                                  setActiveMultiIndex(prevIdx);
+                                  setDraft((p) =>
+                                    applyReleaseSlideToDraft(
+                                      p,
+                                      prevSlides[prevIdx]
+                                    )
+                                  );
+                                },
+                              }
+                            );
+                          },
+                        });
                       }}
                       title="Hapus slide aktif"
-                      className="cursor-pointer p-1 text-red-300/85 hover:bg-red-500/20 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-30"
+                      className="cursor-pointer p-1.5 text-red-300/90 hover:bg-red-500/20 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-30"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -5318,154 +5367,85 @@ export function StudioWorkspace({
             )}
 
             {draft.template === "chart" && (
-              <div className="flex h-full min-h-0 flex-col gap-2">
-                <FitArtboard width={1080} height={1350}>
-                  <canvas ref={releaseRef} className="h-full w-full" />
-                </FitArtboard>
-                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-2.5 py-2">
-                  <div className="flex items-center gap-2">
-                    <div className="relative h-14 w-[45px] shrink-0 overflow-hidden bg-[#0C0F0A] ring-2 ring-[#B9F005]">
-                      <SingleSlidePreviewThumb
-                        template="chart"
-                        draft={draft}
-                        palette={palette}
-                      />
-                      <span className="pointer-events-none absolute bottom-0.5 left-0.5 bg-black/75 px-1 text-[9px] font-bold text-white">
-                        1
-                      </span>
-                    </div>
-                    <span className="text-xs font-medium text-white/75">
-                      Top 5 Chart · 4:5 (1080×1350)
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-white/55">Slide 1/1</span>
-                </div>
-              </div>
+              <FitArtboard width={1080} height={1350}>
+                <canvas ref={releaseRef} className="h-full w-full" />
+              </FitArtboard>
             )}
 
             {draft.template === "quote" && (
-              <div className="flex h-full min-h-0 flex-col gap-2">
-                <FitArtboard
-                  width={1080}
-                  height={(draft.quoteAspect ?? "story") === "story" ? 1920 : 1350}
-                >
-                  <canvas ref={releaseRef} className="h-full w-full" />
-                </FitArtboard>
-                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-2.5 py-2">
-                  <div className="flex items-center gap-2">
-                    <div
-                      className={`relative h-14 shrink-0 overflow-hidden bg-[#0C0F0A] ring-2 ring-[#B9F005] ${
-                        (draft.quoteAspect ?? "story") === "story"
-                          ? "w-[32px]"
-                          : "w-[45px]"
-                      }`}
-                    >
-                      <SingleSlidePreviewThumb
-                        template="quote"
-                        draft={draft}
-                        palette={palette}
-                      />
-                      <span className="pointer-events-none absolute bottom-0.5 left-0.5 bg-black/75 px-1 text-[9px] font-bold text-white">
-                        1
-                      </span>
-                    </div>
-                    <span className="text-xs font-medium text-white/75">
-                      Quote Artis ·{" "}
-                      {(draft.quoteAspect ?? "story") === "story"
-                        ? "9:16 (1080×1920)"
-                        : "4:5 (1080×1350)"}
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-white/55">Slide 1/1</span>
-                </div>
-              </div>
+              <FitArtboard
+                width={1080}
+                height={(draft.quoteAspect ?? "story") === "story" ? 1920 : 1350}
+              >
+                <canvas ref={releaseRef} className="h-full w-full" />
+              </FitArtboard>
             )}
 
             {draft.template === "reels" && (
-              <div className="flex h-full min-h-0 flex-col gap-2">
-                <FitArtboard width={1080} height={1920}>
-                  <div
-                    className="relative h-full w-full overflow-hidden bg-[#0C0F0A]"
-                    style={
-                      reelsPreviewTransparent
-                        ? {
-                            backgroundImage:
-                              "linear-gradient(45deg, #222 25%, transparent 25%), linear-gradient(-45deg, #222 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #222 75%), linear-gradient(-45deg, transparent 75%, #222 75%)",
-                            backgroundSize: "20px 20px",
-                            backgroundPosition:
-                              "0 0, 0 10px, 10px -10px, -10px 0px",
-                          }
-                        : undefined
-                    }
-                  >
-                    {videoFileUrl && !reelsPreviewTransparent && (
-                      <video
-                        key={videoFileUrl}
-                        src={videoFileUrl}
-                        controls
-                        playsInline
-                        loop
-                        onLoadedMetadata={() => setPreviewShowHook(true)}
-                        onTimeUpdate={(e) => {
-                          const shouldShow =
-                            e.currentTarget.currentTime <= hookSeconds;
-                          setPreviewShowHook((prev) =>
-                            prev === shouldShow ? prev : shouldShow
-                          );
-                        }}
-                        onSeeked={(e) => {
-                          setPreviewShowHook(
-                            e.currentTarget.currentTime <= hookSeconds
-                          );
-                        }}
-                        onEnded={() => setPreviewShowHook(true)}
-                        className="h-full w-full object-cover"
-                      />
-                    )}
-                    <canvas
-                      ref={reelsRef}
-                      className={
-                        videoFileUrl && !reelsPreviewTransparent
-                          ? "pointer-events-none absolute inset-0 h-full w-full object-contain"
-                          : "h-full w-full object-contain"
-                      }
+              <FitArtboard width={1080} height={1920}>
+                <div
+                  className="relative h-full w-full overflow-hidden bg-[#0C0F0A]"
+                  style={
+                    reelsPreviewTransparent
+                      ? {
+                          backgroundImage:
+                            "linear-gradient(45deg, #222 25%, transparent 25%), linear-gradient(-45deg, #222 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #222 75%), linear-gradient(-45deg, transparent 75%, #222 75%)",
+                          backgroundSize: "20px 20px",
+                          backgroundPosition:
+                            "0 0, 0 10px, 10px -10px, -10px 0px",
+                        }
+                      : undefined
+                  }
+                >
+                  {videoFileUrl && !reelsPreviewTransparent && (
+                    <video
+                      key={videoFileUrl}
+                      src={videoFileUrl}
+                      controls
+                      playsInline
+                      loop
+                      onLoadedMetadata={() => setPreviewShowHook(true)}
+                      onTimeUpdate={(e) => {
+                        const shouldShow =
+                          e.currentTarget.currentTime <= hookSeconds;
+                        setPreviewShowHook((prev) =>
+                          prev === shouldShow ? prev : shouldShow
+                        );
+                      }}
+                      onSeeked={(e) => {
+                        setPreviewShowHook(
+                          e.currentTarget.currentTime <= hookSeconds
+                        );
+                      }}
+                      onEnded={() => setPreviewShowHook(true)}
+                      className="h-full w-full object-cover"
                     />
-                    {showSafeZone && (
-                      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between text-[9px] font-semibold uppercase tracking-wider text-white/90">
-                        <div className="flex h-[11%] items-center justify-center border-b border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20">
-                          Header / Status Bar
-                        </div>
-                        <div className="relative flex-1">
-                          <div className="absolute bottom-2 right-0 flex h-[56%] w-[16%] items-center justify-center border-l border-t border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20 text-center leading-tight">
-                            Like &amp; Share
-                          </div>
-                        </div>
-                        <div className="flex h-[20%] items-center justify-center border-t border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20">
-                          Caption &amp; Username Area
+                  )}
+                  <canvas
+                    ref={reelsRef}
+                    className={
+                      videoFileUrl && !reelsPreviewTransparent
+                        ? "pointer-events-none absolute inset-0 h-full w-full object-contain"
+                        : "h-full w-full object-contain"
+                    }
+                  />
+                  {showSafeZone && (
+                    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between text-[9px] font-semibold uppercase tracking-wider text-white/90">
+                      <div className="flex h-[11%] items-center justify-center border-b border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20">
+                        Header / Status Bar
+                      </div>
+                      <div className="relative flex-1">
+                        <div className="absolute bottom-2 right-0 flex h-[56%] w-[16%] items-center justify-center border-l border-t border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20 text-center leading-tight">
+                          Like &amp; Share
                         </div>
                       </div>
-                    )}
-                  </div>
-                </FitArtboard>
-                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-2.5 py-2">
-                  <div className="flex items-center gap-2">
-                    <div className="relative h-14 w-[32px] shrink-0 overflow-hidden bg-[#0C0F0A] ring-2 ring-[#B9F005]">
-                      <SingleSlidePreviewThumb
-                        template="reels"
-                        draft={draft}
-                        palette={palette}
-                      />
-                      <span className="pointer-events-none absolute bottom-0.5 left-0.5 bg-black/75 px-1 text-[9px] font-bold text-white">
-                        1
-                      </span>
+                      <div className="flex h-[20%] items-center justify-center border-t border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20">
+                        Caption &amp; Username Area
+                      </div>
                     </div>
-                    <span className="text-xs font-medium text-white/75">
-                      Reels · 9:16 (1080×1920)
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-white/55">Slide 1/1</span>
+                  )}
                 </div>
-              </div>
+              </FitArtboard>
             )}
             </div>
 
@@ -5557,7 +5537,7 @@ export function StudioWorkspace({
                         className={`inline-flex h-8 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-medium transition ${
                           targetInstagram
                             ? "bg-[#B9F005]/15 text-[#B9F005] ring-1 ring-[#B9F005]/50"
-                            : "bg-white/[0.06] text-white/60 hover:bg-white/10 hover:text-white"
+                            : "bg-white/[0.06] text-white/70 hover:bg-white/10 hover:text-white"
                         }`}
                       >
                         <span
@@ -5590,7 +5570,7 @@ export function StudioWorkspace({
                         className={`inline-flex h-8 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-medium transition ${
                           targetFacebook
                             ? "bg-[#B9F005]/15 text-[#B9F005] ring-1 ring-[#B9F005]/50"
-                            : "bg-white/[0.06] text-white/60 hover:bg-white/10 hover:text-white"
+                            : "bg-white/[0.06] text-white/70 hover:bg-white/10 hover:text-white"
                         }`}
                       >
                         <span
@@ -5653,50 +5633,16 @@ export function StudioWorkspace({
                         <div
                           role="menu"
                           aria-label="Menu aksi posting"
-                          className="absolute bottom-full right-0 z-40 mb-1.5 w-44 border border-white/15 bg-[#161A12] p-1 shadow-2xl"
+                          className="absolute bottom-full right-0 z-40 mb-2 w-44 bg-[#161A12] p-1 shadow-2xl ring-1 ring-white/10"
                           onKeyDown={(e) => {
                             if (e.key === "Escape") {
                               e.preventDefault();
                               setPostMenuOpen(false);
-                            } else if (e.key === "ArrowDown") {
-                              e.preventDefault();
-                              if (
-                                document.activeElement ===
-                                postMenuFirstItemRef.current
-                              ) {
-                                postMenuSecondItemRef.current?.focus();
-                              } else {
-                                postMenuFirstItemRef.current?.focus();
-                              }
-                            } else if (e.key === "ArrowUp") {
-                              e.preventDefault();
-                              if (
-                                document.activeElement ===
-                                postMenuSecondItemRef.current
-                              ) {
-                                postMenuFirstItemRef.current?.focus();
-                              } else {
-                                postMenuSecondItemRef.current?.focus();
-                              }
                             }
                           }}
                         >
                           <button
                             ref={postMenuFirstItemRef}
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setPostMenuOpen(false);
-                              setScheduleOpen(false);
-                              setPostConfirmOpen(true);
-                            }}
-                            className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs font-medium text-white/90 transition hover:bg-white/10 focus:bg-white/10 focus:outline-none"
-                          >
-                            <Send className="h-3.5 w-3.5 text-[#FF8E72]" />
-                            <span>Post sekarang</span>
-                          </button>
-                          <button
-                            ref={postMenuSecondItemRef}
                             type="button"
                             role="menuitem"
                             onClick={() => {
@@ -5707,7 +5653,7 @@ export function StudioWorkspace({
                             }}
                             className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs font-medium text-white/90 transition hover:bg-white/10 focus:bg-white/10 focus:outline-none"
                           >
-                            <CalendarClock className="h-3.5 w-3.5 text-[#B9F005]" />
+                            <CalendarClock className="h-3.5 w-3.5 text-white/80" />
                             <span>Jadwalkan...</span>
                           </button>
                         </div>
@@ -5722,11 +5668,11 @@ export function StudioWorkspace({
                           <span className="font-semibold text-white">
                             {targetSummaryLabel}
                           </span>
-                          <span className="text-white/40">·</span>
+                          <span className="text-white/70">·</span>
                           <span className="text-white/80">
                             {slideSummaryLabel}
                           </span>
-                          <span className="text-white/40">·</span>
+                          <span className="text-white/70">·</span>
                           <span className="text-[#B9F005]">Sekarang</span>
                         </div>
                         <p className="line-clamp-2 text-[11px] text-white/70">
@@ -5765,7 +5711,7 @@ export function StudioWorkspace({
                         <button
                           type="button"
                           onClick={() => setScheduleOpen(false)}
-                          className="cursor-pointer px-1 text-xs text-white/60 hover:text-white"
+                          className="cursor-pointer px-1 text-xs text-white/70 hover:text-white"
                           title="Tutup jadwal"
                         >
                           ×
@@ -5857,20 +5803,36 @@ export function StudioWorkspace({
 
             {actionFeedback && (
               <div
-                className={`mt-2 flex items-center justify-between px-3 py-2 text-xs font-medium ${
+                className={`mt-2 flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium ${
                   actionFeedback.ok
-                    ? "bg-[#B9F005]/15 text-[#B9F005]"
+                    ? "bg-white/[0.08] text-white"
                     : "bg-red-500/15 text-red-300"
                 }`}
               >
-                <span>{actionFeedback.message}</span>
-                <button
-                  type="button"
-                  onClick={() => setActionFeedback(null)}
-                  className="ml-2 cursor-pointer text-white/60 hover:text-white"
-                >
-                  ×
-                </button>
+                <span className="min-w-0 flex-1">{actionFeedback.message}</span>
+                <div className="flex shrink-0 items-center gap-2">
+                  {actionFeedback.undo && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fn = actionFeedback.undo?.onUndo;
+                        setActionFeedback(null);
+                        fn?.();
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 bg-white/15 px-2 py-0.5 text-[11px] font-semibold text-[#B9F005] hover:bg-white/25"
+                    >
+                      <Undo2 className="h-3 w-3" />
+                      <span>{actionFeedback.undo.label}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActionFeedback(null)}
+                    className="cursor-pointer text-white/75 hover:text-white"
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
             )}
 
@@ -5983,7 +5945,7 @@ export function StudioWorkspace({
                         className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase transition ${
                           queueViewMode === mode
                             ? "bg-[#B9F005] text-[#0C0F0A]"
-                            : "text-white/60 hover:text-white"
+                            : "text-white/70 hover:text-white"
                         }`}
                       >
                         {mode === "list" ? "List" : "Grid 3-Kolom"}
@@ -6006,13 +5968,25 @@ export function StudioWorkspace({
               </div>
 
             {!scheduleConfigured ? (
-              <p className="rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white/60">
-                Belum terhubung ke Google Sheets <code className="text-[#B9F005]">SocialQueue</code>. Isi <code className="text-white/85">SOCIAL_QUEUE_WEBHOOK_URL</code> di <code className="text-white/85">.env.local</code> & Vercel Env.
-              </p>
+              <div className="flex flex-col items-center justify-center bg-[#0C0F0A] px-4 py-8 text-center">
+                <CalendarClock className="mb-2 h-6 w-6 text-white/70" />
+                <p className="text-xs font-medium text-white/85">
+                  Google Sheets SocialQueue belum terhubung
+                </p>
+                <p className="mt-1 text-[11px] text-white/70">
+                  Isi <code className="text-white/90">SOCIAL_QUEUE_WEBHOOK_URL</code> di <code className="text-white/90">.env.local</code> &amp; Vercel Env.
+                </p>
+              </div>
             ) : scheduleQueue.length === 0 ? (
-              <p className="rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white/50">
-                Belum ada postingan terjadwal. Klik tombol Jadwalkan di atas untuk mengisi antrean.
-              </p>
+              <div className="flex flex-col items-center justify-center bg-[#0C0F0A] px-4 py-8 text-center">
+                <CalendarClock className="mb-2 h-6 w-6 text-white/70" />
+                <p className="text-xs font-medium text-white/85">
+                  Belum ada jadwal di antrean
+                </p>
+                <p className="mt-1 text-[11px] text-white/70">
+                  Pilih &ldquo;Jadwalkan...&rdquo; di menu tombol Post untuk menambah antrean.
+                </p>
+              </div>
             ) : queueViewMode === "grid" ? (
               <div className="grid grid-cols-3 gap-1.5">
                 <div className="relative aspect-[4/5] overflow-hidden rounded-none border border-[#B9F005]/50 bg-[#0C0F0A]">
@@ -6064,7 +6038,7 @@ export function StudioWorkspace({
                   return (
                     <div
                       key={item.id}
-                      className="relative aspect-[4/5] overflow-hidden rounded-none border border-white/15 bg-[#0C0F0A]"
+                      className="relative aspect-[4/5] overflow-hidden bg-[#0C0F0A]"
                     >
                       {thumb && !isVideo ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -6074,7 +6048,7 @@ export function StudioWorkspace({
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center text-white/60">
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center text-white/70">
                           <Film className="h-5 w-5 text-[#FF8E72]" />
                           <span className="line-clamp-2 text-[10px]">
                             {item.title || item.type}
@@ -6118,7 +6092,7 @@ export function StudioWorkspace({
                   return (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between gap-3 rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2"
+                      className="flex items-center justify-between gap-3 bg-[#0C0F0A] px-3 py-2"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -6130,7 +6104,7 @@ export function StudioWorkspace({
                                   ? "bg-green-500/15 text-green-300"
                                   : item.status === "FAILED"
                                     ? "bg-red-500/15 text-red-300"
-                                    : "bg-white/10 text-white/60"
+                                    : "bg-white/10 text-white/70"
                             }`}
                           >
                             {item.status}
@@ -6138,7 +6112,7 @@ export function StudioWorkspace({
                           <span className="text-[11px] font-medium text-white/80">
                             {whenLabel}
                           </span>
-                          <span className="text-[10px] uppercase text-white/45">
+                          <span className="text-[10px] uppercase text-white/70">
                             • {item.template || item.type}
                             {item.alsoPostToFacebook ? " + FB" : ""}
                           </span>
@@ -6172,6 +6146,113 @@ export function StudioWorkspace({
                 })}
               </div>
             )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Custom Confirm Dialog (replaces all window.confirm) */}
+      {confirmDialog && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4"
+          onClick={() => setConfirmDialog(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="studio-confirm-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm border border-white/15 bg-[#11140E] p-5 shadow-2xl"
+          >
+            <h3
+              id="studio-confirm-title"
+              className="text-sm font-semibold text-white"
+            >
+              {confirmDialog.title}
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-white/75">
+              {confirmDialog.description}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="cursor-pointer bg-white/[0.08] px-3 py-1.5 text-xs font-medium text-white/85 hover:bg-white/15"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = confirmDialog.onConfirm;
+                  setConfirmDialog(null);
+                  fn();
+                }}
+                className={`cursor-pointer px-3 py-1.5 text-xs font-bold ${
+                  confirmDialog.destructive
+                    ? "bg-red-500 text-white hover:bg-red-400"
+                    : "bg-[#B9F005] text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                }`}
+              >
+                {confirmDialog.confirmLabel || "Konfirmasi"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Keyboard Shortcuts Modal (?) */}
+      {shortcutHelpOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4"
+          onClick={() => setShortcutHelpOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="studio-shortcuts-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm border border-white/15 bg-[#11140E] p-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3
+                id="studio-shortcuts-title"
+                className="text-sm font-semibold text-white"
+              >
+                Shortcut Keyboard
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShortcutHelpOpen(false)}
+                className="cursor-pointer px-1.5 py-0.5 text-sm text-white/75 hover:text-white"
+              >
+                ×
+              </button>
+            </div>
+            <div className="mt-4 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-white/80">Slide sebelumnya</span>
+                <kbd className="bg-white/10 px-2 py-0.5 font-mono text-[11px] text-white">
+                  ←
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-white/80">Slide berikutnya</span>
+                <kbd className="bg-white/10 px-2 py-0.5 font-mono text-[11px] text-white">
+                  →
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-white/80">Buka / tutup shortcut</span>
+                <kbd className="bg-white/10 px-2 py-0.5 font-mono text-[11px] text-white">
+                  ?
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-white/80">Tutup dialog / popover</span>
+                <kbd className="bg-white/10 px-2 py-0.5 font-mono text-[11px] text-white">
+                  Esc
+                </kbd>
+              </div>
             </div>
           </div>
         </div>
