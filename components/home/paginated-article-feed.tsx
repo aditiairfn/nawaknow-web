@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { ArticleCard } from "@/components/home/article-card";
+import { getCategoryStyle } from "@/lib/categories";
 import type { Post } from "@/lib/types/post";
 import { cn } from "@/lib/utils";
 
@@ -89,7 +90,7 @@ export function PaginatedArticleFeed({
           </h2>
         ) : null}
         {filteredPosts.length > 0 ? (
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground tabular-nums">
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground tabular-nums">
             {startIdx + 1}–{Math.min(startIdx + pageSize, filteredPosts.length)} /{" "}
             {filteredPosts.length}
           </p>
@@ -114,10 +115,11 @@ export function PaginatedArticleFeed({
                 : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
-            All
+            Semua
           </button>
           {categories.map((cat) => {
             const active = selectedCategory.toLowerCase() === cat.name.toLowerCase();
+            const catStyle = getCategoryStyle(cat.name);
             return (
               <button
                 key={cat.name}
@@ -128,7 +130,7 @@ export function PaginatedArticleFeed({
                 className={cn(
                   "border-b-2 pb-1 text-xs font-semibold uppercase tracking-[0.14em] transition-colors",
                   active
-                    ? "border-primary text-primary"
+                    ? catStyle.tabActiveClass
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -156,8 +158,8 @@ export function PaginatedArticleFeed({
           className="flex flex-wrap items-center justify-between gap-4 border-t border-border/70 pt-5"
           aria-label="Navigasi halaman artikel"
         >
-          <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground tabular-nums">
-            Page {String(safePage).padStart(2, "0")} of{" "}
+          <span className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground tabular-nums">
+            Halaman {String(safePage).padStart(2, "0")} dari{" "}
             {String(totalPages).padStart(2, "0")}
           </span>
 
@@ -166,10 +168,10 @@ export function PaginatedArticleFeed({
               type="button"
               onClick={() => handlePageChange(safePage - 1)}
               disabled={safePage <= 1}
-              className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-30"
+              className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-40"
             >
               <ChevronLeft className="size-3.5" aria-hidden />
-              Prev
+              Sebelumnya
             </button>
 
             <div className="flex items-center gap-1">
@@ -205,9 +207,9 @@ export function PaginatedArticleFeed({
               type="button"
               onClick={() => handlePageChange(safePage + 1)}
               disabled={safePage >= totalPages}
-              className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-30"
+              className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-40"
             >
-              Next
+              Berikutnya
               <ChevronRight className="size-3.5" aria-hidden />
             </button>
           </div>

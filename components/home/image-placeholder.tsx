@@ -2,6 +2,7 @@
 
 import Image, { type ImageLoader } from "next/image";
 import { useState } from "react";
+import { ImageIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -39,6 +40,7 @@ type ImagePlaceholderProps = {
   className?: string;
   src?: string;
   alt?: string;
+  category?: string;
   priority?: boolean;
 };
 
@@ -47,6 +49,7 @@ export function ImagePlaceholder({
   className,
   src,
   alt,
+  category,
   priority = false,
 }: ImagePlaceholderProps) {
   const [useDirectImg, setUseDirectImg] = useState(false);
@@ -56,7 +59,7 @@ export function ImagePlaceholder({
     return (
       <div
         className={cn(
-          "relative w-full shrink-0 overflow-hidden rounded-md border bg-muted",
+          "relative w-full shrink-0 overflow-hidden rounded-md border bg-neutral-900",
           aspectClasses[aspectRatio],
           className
         )}
@@ -95,17 +98,24 @@ export function ImagePlaceholder({
     );
   }
 
+  const initial = category?.trim().slice(0, 1).toUpperCase();
+
   return (
     <div
       role="img"
       aria-label={alt || "Nawaknow Media"}
       className={cn(
-        "flex w-full shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/30 bg-muted/60 text-xs font-medium text-muted-foreground",
+        "flex w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-neutral-700 bg-neutral-900 text-xs font-medium text-neutral-400",
         aspectClasses[aspectRatio],
         className
       )}
     >
-      Nawaknow Media
+      <ImageIcon className="size-5 text-neutral-400" aria-hidden />
+      {initial ? (
+        <span className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+          {initial}
+        </span>
+      ) : null}
     </div>
   );
 }

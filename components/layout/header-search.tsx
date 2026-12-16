@@ -69,9 +69,9 @@ export function HeaderSearch() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => setFocused(true)}
-          placeholder="Search artists, releases, gigs..."
+          placeholder="Cari artis, rilisan, gigs..."
           className="h-10 rounded-none border-border bg-background pr-9 pl-9 text-sm focus-visible:border-primary"
-          aria-label="Search artists, releases, and gigs"
+          aria-label="Cari artis, rilisan, dan gigs"
         />
         {!focused && !query ? (
           <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 border border-border px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">

@@ -28,16 +28,16 @@ export function FooterSubscribeForm() {
 
       if (!res.ok || !data.ok) {
         setStatus("error");
-        setMessage(data.error || "Failed to subscribe. Please try again.");
+        setMessage(data.error || "Gagal berlangganan. Silakan coba lagi.");
         return;
       }
 
       setStatus("success");
-      setMessage("You're in! Thanks for subscribing.");
+      setMessage("Berhasil! Terima kasih sudah berlangganan.");
       setEmail("");
     } catch {
       setStatus("error");
-      setMessage("Network error. Please try again.");
+      setMessage("Gangguan jaringan. Silakan coba lagi.");
     }
   }
 
@@ -47,7 +47,7 @@ export function FooterSubscribeForm() {
         Newsletter
       </h2>
       <p className="text-sm leading-relaxed text-muted-foreground">
-        Weekly local releases, gigs, and independent music highlights straight to your inbox.
+        Rilisan lokal mingguan, jadwal gigs, dan sorotan musik independen langsung ke inbox kamu.
       </p>
       <form
         onSubmit={handleSubmit}
@@ -56,8 +56,8 @@ export function FooterSubscribeForm() {
         <input
           type="email"
           name="email"
-          aria-label="Email for newsletter"
-          placeholder="Enter your email"
+          aria-label="Email untuk newsletter"
+          placeholder="Masukkan email kamu"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           disabled={status === "loading"}
@@ -73,7 +73,7 @@ export function FooterSubscribeForm() {
             <Loader2 className="size-3.5 animate-spin" aria-hidden />
           ) : (
             <>
-              Subscribe
+              Langganan
               <ArrowRight className="size-3.5" aria-hidden />
             </>
           )}

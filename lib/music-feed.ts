@@ -273,14 +273,63 @@ function buildGvizWebFeedUrl(csvUrl: string, sheetName = "WebFeed"): string | nu
   }
 }
 
+const PRESERVED_UPPER_WORDS = new Set([
+  "EP",
+  "LP",
+  "DJ",
+  "MC",
+  "OST",
+  "MV",
+  "ID",
+  "UI",
+  "XL",
+  "II",
+  "III",
+  "IV",
+  "FT",
+  "VIP",
+  "TV",
+  "FM",
+  "AM",
+  "UK",
+  "US",
+  "RI",
+  "PR",
+  "AI",
+  "VR",
+  "AR",
+  "DIY",
+  "HQ",
+  "X",
+]);
+
+function normalizeAllCapsTitle(title: string): string {
+  const letters = title.replace(/[^a-zA-Z]/g, "");
+  if (letters.length < 4 || letters !== letters.toUpperCase()) {
+    return title;
+  }
+  return title
+    .split(/(\s+)/)
+    .map((part) => {
+      if (/^\s+$/.test(part)) return part;
+      const core = part.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, "");
+      if (core && PRESERVED_UPPER_WORDS.has(core.toUpperCase())) {
+        return part.toUpperCase();
+      }
+      return part.toLowerCase().replace(/[a-zA-Z]/, (c) => c.toUpperCase());
+    })
+    .join("");
+}
+
 export function cleanNewsTitle(raw: string): string {
-  return raw
+  const cleaned = raw
     .replace(/^\s*(\[[^\]]+\]|\([^)]+\))\s*/gi, "")
     .replace(/^\s*(siaran pers|press release|press kit|rilis baru)\s*[-–:]+\s*/gi, "")
     .replace(/\s+,/g, ",")
     .replace(/[.,;:]+\s*$/g, "")
     .replace(/\s+/g, " ")
     .trim();
+  return normalizeAllCapsTitle(cleaned);
 }
 
 function isBoilerplateLine(line: string): boolean {

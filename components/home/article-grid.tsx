@@ -18,7 +18,7 @@ export function ArticleGrid({
     <PaginatedArticleFeed
       posts={posts}
       pageSize={pageSize}
-      title="Latest Stories"
+      title="Artikel Terbaru"
       showCategoryFilter={showCategoryFilter}
       className={className}
     />

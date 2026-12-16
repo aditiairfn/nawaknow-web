@@ -3,23 +3,24 @@ import Link from "next/link";
 import { Mail } from "lucide-react";
 
 import { FooterSubscribeForm } from "@/components/layout/footer-subscribe-form";
+import { SiteHeaderAuth } from "@/components/layout/site-header-auth";
 import { Separator } from "@/components/ui/separator";
 
 const editorialLinks = [
   { href: "/categories/releases", label: "Releases" },
   { href: "/categories/gigs", label: "Gigs" },
   { href: "/categories/news", label: "News" },
-  { href: "/press", label: "Press & Submissions" },
-  { href: "/work-with-us", label: "Work With Us" },
+  { href: "/press", label: "Kirim Rilisan / Press" },
+  { href: "/work-with-us", label: "Kolaborasi" },
 ];
 
 const infoLegalLinks = [
-  { href: "/about", label: "About" },
-  { href: "/advertise", label: "Advertise" },
-  { href: "/contact", label: "Contact" },
-  { href: "/privacy-policy", label: "Privacy Policy" },
-  { href: "/terms-of-use", label: "Terms Of Use" },
-  { href: "/cookie-notice", label: "Cookies" },
+  { href: "/about", label: "Tentang" },
+  { href: "/advertise", label: "Iklan" },
+  { href: "/contact", label: "Kontak" },
+  { href: "/privacy-policy", label: "Kebijakan Privasi" },
+  { href: "/terms-of-use", label: "Ketentuan Layanan" },
+  { href: "/cookie-notice", label: "Cookie" },
 ];
 
 export function SiteFooter() {
@@ -44,12 +45,11 @@ export function SiteFooter() {
               />
             </Link>
             <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-              Nawaknow, under the umbrella of{" "}
+              Nawaknow, di bawah naungan{" "}
               <span className="font-medium text-foreground">
                 PT. Danawa Dalu Kreasi
               </span>
-              , is an independent Indonesian music &amp; culture media platform
-              supporting local musicians and live stages.
+              , adalah media musik &amp; kultur independen Indonesia yang mendukung musisi lokal dan panggung live.
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <a
@@ -164,9 +164,13 @@ export function SiteFooter() {
           <p>
             © {new Date().getFullYear()} Nawaknow Media — PT. Danawa Dalu Kreasi.
           </p>
-          <p className="font-medium uppercase tracking-wider text-muted-foreground/80">
-            Independent Music &amp; Culture Media
-          </p>
+          <div className="flex items-center gap-3">
+            <p className="font-medium uppercase tracking-wider text-muted-foreground">
+              Media Musik &amp; Kultur Independen
+            </p>
+            <span aria-hidden>·</span>
+            <SiteHeaderAuth variant="footer" />
+          </div>
         </div>
       </div>
     </footer>

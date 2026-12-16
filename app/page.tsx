@@ -26,8 +26,19 @@ export default async function Home() {
   const gigsPosts = sheetPosts
     .filter((p) => p.category.trim().toLowerCase() === "gigs")
     .slice(0, 3);
-  const archivePosts = sheetPosts.slice(4);
-  const trending = sheetPosts.slice(0, 5);
+
+  const shownIds = new Set<string>([
+    ...(featured ? [featured.id] : []),
+    ...subLeads.map((p) => p.id),
+    ...releasesPosts.map((p) => p.id),
+    ...gigsPosts.map((p) => p.id),
+  ]);
+
+  // Sidebar "Pilihan Redaksi": 5 artikel khusus yang tidak pernah muncul di Hero, Sorotan, Rilisan, Gigs, maupun Artikel Terbaru
+  const trending = sheetPosts.filter((p) => !shownIds.has(p.id)).slice(0, 5);
+  for (const p of trending) shownIds.add(p.id);
+
+  const archivePosts = sheetPosts.filter((p) => !shownIds.has(p.id));
 
   return (
     <>

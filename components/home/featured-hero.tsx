@@ -1,9 +1,11 @@
 import Link from "next/link";
 
 import { ImagePlaceholder } from "@/components/home/image-placeholder";
+import { getCategoryStyle } from "@/lib/categories";
 import { formatDate } from "@/lib/format";
 import { postHref } from "@/lib/post-url";
 import type { Post } from "@/lib/types/post";
+import { cn } from "@/lib/utils";
 
 type FeaturedHeroProps = {
   post: Post;
@@ -12,6 +14,7 @@ type FeaturedHeroProps = {
 
 export function FeaturedHero({ post, subLeads = [] }: FeaturedHeroProps) {
   const hasSubLeads = subLeads.length > 0;
+  const leadCatStyle = getCategoryStyle(post.category);
 
   return (
     <section className="border-b border-border bg-background">
@@ -20,20 +23,21 @@ export function FeaturedHero({ post, subLeads = [] }: FeaturedHeroProps) {
         <div className={hasSubLeads ? "lg:col-span-8" : "lg:col-span-12"}>
           <Link
             href={postHref(post.slug)}
-            className="group mb-5 block overflow-hidden bg-muted"
+            className="group mb-5 block overflow-hidden bg-neutral-900"
           >
             <ImagePlaceholder
               aspectRatio="video"
               src={post.imageUrl}
               alt={post.title}
+              category={post.category}
               priority
               className="rounded-none border-0 transition-transform duration-500 ease-out group-hover:scale-[1.02]"
             />
           </Link>
 
           <div className="space-y-3">
-            <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.16em]">
-              <span className="bg-primary px-2 py-0.5 text-primary-foreground">
+            <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.14em]">
+              <span className={cn("px-2 py-0.5", leadCatStyle.badgeClass)}>
                 {post.category}
               </span>
               <span className="text-muted-foreground">
@@ -55,48 +59,54 @@ export function FeaturedHero({ post, subLeads = [] }: FeaturedHeroProps) {
             </p>
 
             <p className="pt-1 text-xs font-medium uppercase tracking-widest text-muted-foreground">
-              By {post.author}
+              Oleh {post.author}
             </p>
           </div>
         </div>
 
-        {/* Sub-Leads Column (Pitchfork / Pophariini style) */}
+        {/* Sub-Leads Column */}
         {hasSubLeads ? (
           <div className="flex flex-col border-t border-border pt-6 lg:col-span-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
-            <div className="border-b border-border pb-2.5">
+            <div className="border-b border-border pb-3">
               <h2 className="font-heading text-sm font-bold uppercase tracking-[0.16em]">
-                Dispatch &amp; Highlights
+                Sorotan Pilihan
               </h2>
             </div>
 
             <div className="flex flex-1 flex-col divide-y divide-border/70">
-              {subLeads.slice(0, 3).map((item) => (
-                <Link
-                  key={item.id}
-                  href={postHref(item.slug)}
-                  className="group flex items-start gap-3.5 py-4 first:pt-4 last:pb-0"
-                >
-                  <div className="w-24 shrink-0 overflow-hidden bg-muted sm:w-28">
-                    <ImagePlaceholder
-                      aspectRatio="square"
-                      src={item.imageUrl}
-                      alt={item.title}
-                      className="rounded-none border-0 transition-transform duration-300 group-hover:scale-[1.04]"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em]">
-                      <span className="text-primary">{item.category}</span>
-                      <span className="text-muted-foreground">
-                        {formatDate(item.publishedAt)}
-                      </span>
+              {subLeads.slice(0, 3).map((item) => {
+                const itemCatStyle = getCategoryStyle(item.category);
+                return (
+                  <Link
+                    key={item.id}
+                    href={postHref(item.slug)}
+                    className="group flex items-start gap-4 py-4 first:pt-4 last:pb-0"
+                  >
+                    <div className="w-28 shrink-0 overflow-hidden bg-neutral-900 sm:w-32">
+                      <ImagePlaceholder
+                        aspectRatio="square"
+                        src={item.imageUrl}
+                        alt={item.title}
+                        category={item.category}
+                        className="rounded-none border-0 transition-transform duration-300 group-hover:scale-[1.04]"
+                      />
                     </div>
-                    <h3 className="line-clamp-3 font-heading text-base font-semibold leading-snug tracking-tight transition-colors group-hover:text-primary">
-                      {item.title}
-                    </h3>
-                  </div>
-                </Link>
-              ))}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold uppercase tracking-[0.12em]">
+                        <span className={itemCatStyle.textClass}>
+                          {item.category}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {formatDate(item.publishedAt)}
+                        </span>
+                      </div>
+                      <h3 className="line-clamp-3 font-heading text-base font-semibold leading-snug tracking-tight transition-colors group-hover:text-primary">
+                        {item.title}
+                      </h3>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           </div>
         ) : null}

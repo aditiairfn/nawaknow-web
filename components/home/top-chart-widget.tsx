@@ -16,21 +16,21 @@ export function TopChartWidget({ entries, sourceLabel }: TopChartWidgetProps) {
   return (
     <section>
       <div className="flex items-baseline justify-between gap-2 border-b border-border pb-3">
-        <div className="flex items-baseline gap-2">
-          <h2 className="font-heading text-lg font-bold uppercase tracking-tight">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h2 className="whitespace-nowrap font-heading text-lg font-bold uppercase tracking-tight">
             Top 5 Indonesia
           </h2>
           {sourceLabel ? (
-            <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">
+            <span className="hidden whitespace-nowrap text-xs font-semibold uppercase tracking-[0.12em] text-primary sm:inline lg:hidden xl:inline">
               {sourceLabel}
             </span>
           ) : null}
         </div>
         <Link
           href="/chart"
-          className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground transition-colors hover:text-primary"
+          className="shrink-0 whitespace-nowrap text-xs font-semibold uppercase tracking-widest text-muted-foreground transition-colors hover:text-primary"
         >
-          Full Chart
+          Chart Lengkap
         </Link>
       </div>
 
@@ -44,12 +44,12 @@ export function TopChartWidget({ entries, sourceLabel }: TopChartWidgetProps) {
             <span
               className={cn(
                 "w-6 shrink-0 font-heading text-lg font-bold tabular-nums leading-none",
-                entry.rank === 1 ? "text-primary" : "text-muted-foreground/60"
+                entry.rank === 1 ? "text-primary" : "text-muted-foreground"
               )}
             >
               0{entry.rank}
             </span>
-            <div className="w-11 shrink-0 overflow-hidden bg-muted">
+            <div className="w-11 shrink-0 overflow-hidden bg-neutral-900">
               <ImagePlaceholder
                 aspectRatio="square"
                 src={entry.imageUrl}
@@ -66,7 +66,7 @@ export function TopChartWidget({ entries, sourceLabel }: TopChartWidgetProps) {
               </p>
             </div>
             <ArrowUpRight
-              className="size-3.5 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-primary"
+              className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
               aria-hidden
             />
           </Link>

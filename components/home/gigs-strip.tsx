@@ -21,15 +21,15 @@ export function GigsStrip({ posts }: GigsStripProps) {
             <h2 className="font-heading text-xl font-bold uppercase tracking-tight sm:text-2xl">
               Gigs &amp; Stage
             </h2>
-            <span className="hidden text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground sm:inline">
+            <span className="hidden text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground sm:inline">
               Konser · Tur · Festival
             </span>
           </div>
           <Link
             href="/categories/gigs"
-            className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-primary transition-opacity hover:opacity-80"
+            className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#FF8E72] transition-opacity hover:opacity-80"
           >
-            All Gigs
+            Semua Gigs
             <ArrowRight className="size-3.5" aria-hidden />
           </Link>
         </div>
@@ -41,15 +41,16 @@ export function GigsStrip({ posts }: GigsStripProps) {
               href={postHref(post.slug)}
               className="group flex flex-col border-b border-border/70 pb-4 sm:border-b-0 sm:pb-0"
             >
-              <div className="mb-3 overflow-hidden bg-muted">
+              <div className="mb-3 overflow-hidden bg-neutral-900">
                 <ImagePlaceholder
                   aspectRatio="video"
                   src={post.imageUrl}
                   alt={post.title}
+                  category={post.category}
                   className="rounded-none border-0 transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                 />
               </div>
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#FF8E72]">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-[#FF8E72]">
                 Gigs · {formatDate(post.publishedAt)}
               </p>
               <h3 className="line-clamp-2 font-heading text-base font-semibold leading-snug tracking-tight transition-colors group-hover:text-primary sm:text-lg">

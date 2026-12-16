@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { ImagePlaceholder } from "@/components/home/image-placeholder";
+import { getCategoryStyle } from "@/lib/categories";
 import { formatDate } from "@/lib/format";
 import { postHref } from "@/lib/post-url";
 import type { Post } from "@/lib/types/post";
@@ -17,6 +18,8 @@ export function ArticleCard({
   variant = "grid",
   className,
 }: ArticleCardProps) {
+  const catStyle = getCategoryStyle(post.category);
+
   if (variant === "list") {
     return (
       <Link
@@ -26,17 +29,18 @@ export function ArticleCard({
           className
         )}
       >
-        <div className="w-24 shrink-0 overflow-hidden bg-muted sm:w-40">
+        <div className="w-24 shrink-0 overflow-hidden bg-neutral-900 sm:w-40">
           <ImagePlaceholder
             aspectRatio="square"
             src={post.imageUrl}
             alt={post.title}
+            category={post.category}
             className="rounded-none border-0 transition-transform duration-300 group-hover:scale-[1.03]"
           />
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.14em]">
-            <span className="text-primary">{post.category}</span>
+          <div className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.12em]">
+            <span className={catStyle.textClass}>{post.category}</span>
             <span className="text-muted-foreground">·</span>
             <span className="font-normal text-muted-foreground">
               {formatDate(post.publishedAt)}
@@ -48,8 +52,8 @@ export function ArticleCard({
           <p className="hidden line-clamp-2 text-sm leading-relaxed text-muted-foreground sm:block">
             {post.excerpt}
           </p>
-          <p className="pt-1 text-[11px] uppercase tracking-wider text-muted-foreground">
-            {post.author}
+          <p className="pt-1 text-xs uppercase tracking-wider text-muted-foreground">
+            Oleh {post.author}
           </p>
         </div>
       </Link>
@@ -64,17 +68,18 @@ export function ArticleCard({
         className
       )}
     >
-      <div className="mb-3.5 overflow-hidden bg-muted">
+      <div className="mb-3.5 overflow-hidden bg-neutral-900">
         <ImagePlaceholder
           aspectRatio="video"
           src={post.imageUrl}
           alt={post.title}
+          category={post.category}
           className="rounded-none border-0 transition-transform duration-500 ease-out group-hover:scale-[1.03]"
         />
       </div>
       <div className="flex flex-1 flex-col gap-2">
-        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.14em]">
-          <span className="text-primary">{post.category}</span>
+        <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-[0.12em]">
+          <span className={catStyle.textClass}>{post.category}</span>
           <span className="font-normal text-muted-foreground">
             {formatDate(post.publishedAt)}
           </span>
@@ -85,8 +90,8 @@ export function ArticleCard({
         <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
           {post.excerpt}
         </p>
-        <p className="mt-auto pt-2 text-[11px] uppercase tracking-wider text-muted-foreground">
-          {post.author}
+        <p className="mt-auto pt-2 text-xs uppercase tracking-wider text-muted-foreground">
+          Oleh {post.author}
         </p>
       </div>
     </Link>

@@ -6,7 +6,6 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Menu, Search, X } from "lucide-react";
 
-import { SiteHeaderAuth } from "@/components/layout/site-header-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -42,8 +41,6 @@ export function MobileHeaderActions({
           {searchOpen ? <X className="size-5" aria-hidden /> : <Search className="size-5" aria-hidden />}
         </Button>
 
-        <SiteHeaderAuth />
-
         <Button
           type="button"
           variant="ghost"
@@ -70,9 +67,9 @@ export function MobileHeaderActions({
               autoComplete="off"
               spellCheck={false}
               autoFocus
-              placeholder="Search artists, releases, gigs..."
+              placeholder="Cari artis, rilisan, gigs..."
               className="h-10 rounded-none pl-9 text-sm"
-              aria-label="Search artists, releases, and gigs"
+              aria-label="Cari artis, rilisan, dan gigs"
             />
           </form>
         </div>
@@ -91,7 +88,7 @@ export function MobileHeaderActions({
                   href="/"
                   onClick={() => setMenuOpen(false)}
                   className="flex items-center"
-                  aria-label="Nawaknow Media Home"
+                  aria-label="Nawaknow Media Beranda"
                 >
                   <Image
                     src="/images/nawaknow-logo-white.png"
@@ -114,7 +111,7 @@ export function MobileHeaderActions({
                 </Button>
               </div>
 
-              <nav className="flex-1 space-y-6 px-5 py-6" aria-label="Mobile Navigation">
+              <nav className="flex-1 space-y-6 px-5 py-6" aria-label="Navigasi Mobile">
                 <ul className="space-y-4">
                   {primaryLinks.map((link) => (
                     <li key={link.href}>
@@ -147,7 +144,7 @@ export function MobileHeaderActions({
               </nav>
 
               <div className="border-t border-border/70 px-5 py-4 text-xs text-muted-foreground">
-                Nawaknow Media — Indonesian Music &amp; Culture
+                Nawaknow Media — Media Musik &amp; Kultur Independen
               </div>
             </div>,
             document.body
