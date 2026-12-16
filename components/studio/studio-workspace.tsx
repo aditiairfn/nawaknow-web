@@ -16,7 +16,6 @@ import {
   ImagePlus,
   Link2,
   Loader2,
-  MoreVertical,
   Plus,
   RefreshCw,
   Search,
@@ -366,6 +365,89 @@ function MultiSlidePreviewThumb({
   );
 }
 
+function CarouselSlidePreviewThumb({
+  slideIndex,
+  draft,
+  palette,
+}: {
+  slideIndex: 0 | 1 | 2;
+  draft: StudioDraft;
+  palette: PalettePreset;
+}) {
+  const thumbRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const draw = async () => {
+        if (cancelled || !thumbRef.current) return;
+        if (slideIndex === 0) {
+          await renderCarouselSlide1(thumbRef.current, draft, palette);
+        } else if (slideIndex === 1) {
+          await renderCarouselSlide2(thumbRef.current, draft, palette);
+        } else {
+          await renderCarouselSlide3(thumbRef.current, draft, palette);
+        }
+      };
+      void draw();
+    }, 90);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [slideIndex, draft, palette]);
+
+  return (
+    <canvas
+      ref={thumbRef}
+      className="h-full w-full object-contain"
+    />
+  );
+}
+
+function SingleSlidePreviewThumb({
+  template,
+  draft,
+  palette,
+}: {
+  template: "chart" | "quote" | "reels";
+  draft: StudioDraft;
+  palette: PalettePreset;
+}) {
+  const thumbRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const draw = async () => {
+        if (cancelled || !thumbRef.current) return;
+        if (template === "chart") {
+          await renderChartSlide(thumbRef.current, draft, palette);
+        } else if (template === "quote") {
+          await renderQuoteSlide(thumbRef.current, draft, palette);
+        } else {
+          await renderReelsCanvas(thumbRef.current, draft, palette, {
+            transparent: false,
+            showHook: true,
+          });
+        }
+      };
+      void draw();
+    }, 90);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [template, draft, palette]);
+
+  return (
+    <canvas
+      ref={thumbRef}
+      className="h-full w-full object-contain"
+    />
+  );
+}
+
 function FitArtboard({
   width,
   height,
@@ -398,7 +480,7 @@ function FitArtboard({
   return (
     <div
       ref={stageRef}
-      className="relative min-h-[260px] flex-1 w-full overflow-hidden"
+      className="relative min-h-[180px] flex-1 w-full overflow-hidden"
     >
       <div
         onClick={(e) => {
@@ -556,7 +638,6 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const [queueViewMode, setQueueViewMode] = useState<"list" | "grid">("list");
   const [activeCarouselSlide, setActiveCarouselSlide] = useState<0 | 1 | 2>(0);
   const [autoMenuOpen, setAutoMenuOpen] = useState(false);
-  const [slideMenuIdx, setSlideMenuIdx] = useState<number | null>(null);
   const [postConfirmOpen, setPostConfirmOpen] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<{
     ok: boolean;
@@ -912,6 +993,22 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     setDraft((prev) => applyReleaseSlideToDraft(prev, nextSlides[nextIdx]));
   };
 
+  const handleDuplicateReleaseSlide = (idx: number) => {
+    if (multiSlides.length >= 10) return;
+    const source = multiSlides[idx];
+    if (!source) return;
+    const copySlide: ReleaseSlideDraft = {
+      ...source,
+      id: `${isEventTemplate ? "evt" : "rel"}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      eventIsCover: false,
+    };
+    const nextSlides = [...multiSlides];
+    nextSlides.splice(idx + 1, 0, copySlide);
+    setMultiSlides(nextSlides);
+    setActiveMultiIndex(idx + 1);
+    setDraft((prev) => applyReleaseSlideToDraft(prev, copySlide));
+  };
+
   const handleMoveReleaseSlide = (idx: number, dir: -1 | 1) => {
     const targetIdx = idx + dir;
     if (targetIdx < 0 || targetIdx >= multiSlides.length) return;
@@ -921,6 +1018,46 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     setMultiSlides(nextSlides);
     setActiveMultiIndex(targetIdx);
   };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (draft.template === "carousel") {
+        const count = draft.carouselSlideCount ?? 2;
+        if (count <= 1) return;
+        e.preventDefault();
+        setActiveCarouselSlide((prev) => {
+          const next =
+            e.key === "ArrowLeft"
+              ? Math.max(0, prev - 1)
+              : Math.min(count - 1, prev + 1);
+          return next as 0 | 1 | 2;
+        });
+      } else if (draft.template === "release" || draft.template === "event") {
+        if (multiSlides.length <= 1) return;
+        e.preventDefault();
+        const nextIdx =
+          e.key === "ArrowLeft"
+            ? Math.max(0, activeMultiIndex - 1)
+            : Math.min(multiSlides.length - 1, activeMultiIndex + 1);
+        if (nextIdx !== activeMultiIndex) {
+          handleSelectReleaseSlide(nextIdx);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   const handleAutoFillReleaseCarousel = () => {
     const targetCategory = isEventTemplate ? "gigs" : "releases";
@@ -4450,10 +4587,11 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                             );
                           }
                         }}
+                        title={`Download Slide ${activeCarouselSlide + 1} saja`}
                         className="h-8 cursor-pointer rounded-none bg-white/[0.06] px-2.5 text-xs font-medium text-white/85 hover:bg-white/15"
                       >
                         <Download className="mr-1.5 h-3.5 w-3.5" />
-                        Slide {activeCarouselSlide + 1}
+                        Download slide ini
                       </Button>
                     )}
                     <Button
@@ -4476,42 +4614,68 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 )}
 
                 {(draft.template === "release" || draft.template === "event") && (
-                  <Button
-                    size="sm"
-                    onClick={async () => {
-                      const isEventMode = draft.template === "event";
-                      const prefix = isEventMode ? "nawaknow-gigs" : "nawaknow-release";
-                      if (multiSlides.length <= 1) {
-                        if (releaseRef.current) {
-                          downloadCanvasPng(
-                            releaseRef.current,
-                            `${prefix}.png`
+                  <>
+                    {multiSlides.length > 1 && (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          const isEventMode = draft.template === "event";
+                          const prefix = isEventMode
+                            ? "nawaknow-gigs"
+                            : "nawaknow-release";
+                          if (releaseRef.current) {
+                            downloadCanvasPng(
+                              releaseRef.current,
+                              `${prefix}-slide-${activeMultiIndex + 1}.png`
+                            );
+                          }
+                        }}
+                        title={`Download Slide ${activeMultiIndex + 1} saja`}
+                        className="h-8 cursor-pointer rounded-none bg-white/[0.06] px-2.5 text-xs font-medium text-white/85 hover:bg-white/15"
+                      >
+                        <Download className="mr-1.5 h-3.5 w-3.5" />
+                        Download slide ini
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      onClick={async () => {
+                        const isEventMode = draft.template === "event";
+                        const prefix = isEventMode
+                          ? "nawaknow-gigs"
+                          : "nawaknow-release";
+                        if (multiSlides.length <= 1) {
+                          if (releaseRef.current) {
+                            downloadCanvasPng(
+                              releaseRef.current,
+                              `${prefix}.png`
+                            );
+                          }
+                          return;
+                        }
+                        for (let i = 0; i < multiSlides.length; i++) {
+                          const c = document.createElement("canvas");
+                          const slideDraft = applyReleaseSlideToDraft(
+                            draft,
+                            multiSlides[i]
                           );
+                          if (isEventMode) {
+                            await renderEventSlide(c, slideDraft, palette);
+                          } else {
+                            await renderReleaseSlide(c, slideDraft, palette);
+                          }
+                          downloadCanvasPng(c, `${prefix}-${i + 1}.png`);
+                          await new Promise((r) => setTimeout(r, 150));
                         }
-                        return;
-                      }
-                      for (let i = 0; i < multiSlides.length; i++) {
-                        const c = document.createElement("canvas");
-                        const slideDraft = applyReleaseSlideToDraft(
-                          draft,
-                          multiSlides[i]
-                        );
-                        if (isEventMode) {
-                          await renderEventSlide(c, slideDraft, palette);
-                        } else {
-                          await renderReleaseSlide(c, slideDraft, palette);
-                        }
-                        downloadCanvasPng(c, `${prefix}-${i + 1}.png`);
-                        await new Promise((r) => setTimeout(r, 150));
-                      }
-                    }}
-                    className="h-8 cursor-pointer rounded-none bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20"
-                  >
-                    <Download className="mr-1.5 h-3.5 w-3.5" />
-                    {multiSlides.length > 1
-                      ? `Download (${multiSlides.length} PNG)`
-                      : "Download PNG"}
-                  </Button>
+                      }}
+                      className="h-8 cursor-pointer rounded-none bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20"
+                    >
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      {multiSlides.length > 1
+                        ? `Download semua (${multiSlides.length} PNG)`
+                        : "Download PNG"}
+                    </Button>
+                  </>
                 )}
 
                 {draft.template === "chart" && (
@@ -4618,102 +4782,6 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
             >
             {draft.template === "carousel" && (
               <div className="flex h-full min-h-0 flex-col gap-2">
-                {/* Unified Slide Bar: slide tabs + inline +/× count control (ZERO duplication) */}
-                <div className="grid shrink-0 grid-cols-3 gap-1 bg-[#11140E] p-1">
-                  {(
-                    [
-                      { idx: 0, label: "Slide 1 · Cover" },
-                      {
-                        idx: 1,
-                        label:
-                          draft.carouselSlideCount === 3
-                            ? "Slide 2 · Poin"
-                            : "Slide 2 · Detail",
-                      },
-                      { idx: 2, label: "Slide 3 · Detail" },
-                    ] as const
-                  ).map((s) => {
-                    const count = draft.carouselSlideCount ?? 2;
-                    const enabled = s.idx < count;
-                    const active = enabled && activeCarouselSlide === s.idx;
-
-                    if (!enabled) {
-                      const canAddThis = s.idx === count;
-                      return (
-                        <button
-                          key={s.idx}
-                          type="button"
-                          disabled={!canAddThis || postingIg}
-                          onClick={() => {
-                            const nextCount = (s.idx + 1) as 1 | 2 | 3;
-                            setDraft((p) => ({
-                              ...p,
-                              carouselSlideCount: nextCount,
-                            }));
-                            setActiveCarouselSlide(s.idx);
-                          }}
-                          className={`flex cursor-pointer items-center justify-center gap-1 py-1.5 text-xs font-medium transition ${
-                            canAddThis
-                              ? "text-white/75 hover:bg-white/10 hover:text-white"
-                              : "cursor-not-allowed text-white/25"
-                          }`}
-                        >
-                          <Plus className="h-3 w-3" />
-                          <span>Slide {s.idx + 1}</span>
-                        </button>
-                      );
-                    }
-
-                    return (
-                      <div
-                        key={s.idx}
-                        className={`flex items-center border-b-2 transition ${
-                          active
-                            ? "border-[#B9F005] bg-white/15 text-white"
-                            : "border-transparent text-white/80 hover:bg-white/10 hover:text-white"
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveCarouselSlide(s.idx);
-                          }}
-                          className="flex-1 cursor-pointer py-1.5 text-center text-xs font-semibold"
-                        >
-                          {s.label}
-                        </button>
-                        {s.idx > 0 && s.idx === count - 1 && (
-                          <button
-                            type="button"
-                            disabled={postingIg}
-                            title={`Hapus Slide ${s.idx + 1}`}
-                            onClick={() => {
-                              if (
-                                !window.confirm(
-                                  `Hapus Slide ${s.idx + 1}?`
-                                )
-                              ) {
-                                return;
-                              }
-                              const nextCount = (count - 1) as 1 | 2;
-                              setDraft((p) => ({
-                                ...p,
-                                carouselSlideCount: nextCount,
-                              }));
-                              if (activeCarouselSlide >= nextCount) {
-                                setActiveCarouselSlide((nextCount - 1) as 0 | 1);
-                              }
-                            }}
-                            className="flex h-7 w-7 cursor-pointer items-center justify-center text-sm text-white/75 transition hover:bg-red-500/20 hover:text-red-300"
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
                 <FitArtboard
                   width={1080}
                   height={1350}
@@ -4745,227 +4813,248 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                     />
                   )}
                 </FitArtboard>
+
+                {/* Canva-style Bottom Slide Thumbnail Strip (Carousel Berita) */}
+                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-2.5 py-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+                    {([0, 1, 2] as const)
+                      .slice(0, draft.carouselSlideCount ?? 2)
+                      .map((idx) => {
+                        const count = draft.carouselSlideCount ?? 2;
+                        const active = activeCarouselSlide === idx;
+                        const label =
+                          idx === 0
+                            ? "Cover"
+                            : idx === 1 && count === 3
+                              ? "Poin"
+                              : "Detail";
+                        return (
+                          <div
+                            key={idx}
+                            className={`group relative h-14 w-[45px] shrink-0 cursor-pointer overflow-hidden bg-[#0C0F0A] transition ${
+                              active
+                                ? "ring-2 ring-[#B9F005]"
+                                : "ring-1 ring-white/15 hover:ring-white/40"
+                            }`}
+                            onClick={() => setActiveCarouselSlide(idx)}
+                            title={`Slide ${idx + 1} · ${label}`}
+                          >
+                            <CarouselSlidePreviewThumb
+                              slideIndex={idx}
+                              draft={draft}
+                              palette={palette}
+                            />
+                            <span className="pointer-events-none absolute bottom-0.5 left-0.5 bg-black/75 px-1 text-[9px] font-bold text-white">
+                              {idx + 1}
+                            </span>
+                            {idx > 0 && idx === count - 1 && (
+                              <button
+                                type="button"
+                                disabled={postingIg}
+                                title={`Hapus Slide ${idx + 1}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (
+                                    !window.confirm(`Hapus Slide ${idx + 1}?`)
+                                  ) {
+                                    return;
+                                  }
+                                  const nextCount = (count - 1) as 1 | 2;
+                                  setDraft((p) => ({
+                                    ...p,
+                                    carouselSlideCount: nextCount,
+                                  }));
+                                  if (activeCarouselSlide >= nextCount) {
+                                    setActiveCarouselSlide(
+                                      (nextCount - 1) as 0 | 1
+                                    );
+                                  }
+                                }}
+                                className="absolute right-0.5 top-0.5 flex h-4 w-4 cursor-pointer items-center justify-center bg-black/80 text-[10px] text-white/80 opacity-0 transition group-hover:opacity-100 hover:bg-red-500 hover:text-white"
+                              >
+                                ×
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    {(draft.carouselSlideCount ?? 2) < 3 && (
+                      <button
+                        type="button"
+                        disabled={postingIg}
+                        onClick={() => {
+                          const count = draft.carouselSlideCount ?? 2;
+                          const nextCount = Math.min(3, count + 1) as 1 | 2 | 3;
+                          setDraft((p) => ({
+                            ...p,
+                            carouselSlideCount: nextCount,
+                          }));
+                          setActiveCarouselSlide((nextCount - 1) as 0 | 1 | 2);
+                        }}
+                        title="Tambah slide"
+                        className="flex h-14 w-[45px] shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 border border-dashed border-white/20 bg-[#0C0F0A] text-[10px] font-medium text-white/70 transition hover:border-[#B9F005] hover:text-white disabled:opacity-40"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Slide</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-white/70">
+                      Slide {activeCarouselSlide + 1}/
+                      {draft.carouselSlideCount ?? 2}
+                    </span>
+                    <div className="inline-flex items-center gap-0.5 bg-[#0C0F0A] p-0.5">
+                      <button
+                        type="button"
+                        disabled={activeCarouselSlide === 0}
+                        onClick={() =>
+                          setActiveCarouselSlide(
+                            Math.max(0, activeCarouselSlide - 1) as 0 | 1 | 2
+                          )
+                        }
+                        title="Slide sebelumnya (←)"
+                        className="cursor-pointer px-1.5 py-1 text-xs text-white/80 hover:bg-white/10 disabled:opacity-30"
+                      >
+                        ←
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          activeCarouselSlide >=
+                          (draft.carouselSlideCount ?? 2) - 1
+                        }
+                        onClick={() =>
+                          setActiveCarouselSlide(
+                            Math.min(
+                              (draft.carouselSlideCount ?? 2) - 1,
+                              activeCarouselSlide + 1
+                            ) as 0 | 1 | 2
+                          )
+                        }
+                        title="Slide berikutnya (→)"
+                        className="cursor-pointer px-1.5 py-1 text-xs text-white/80 hover:bg-white/10 disabled:opacity-30"
+                      >
+                        →
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
             {(draft.template === "release" || draft.template === "event") && (
               <div className="flex h-full min-h-0 flex-col gap-2">
-                {/* Multi-Slide Bar: left = navigation (Slide X/10, arrows), right = actions (Isi otomatis dropdown, + Slide, Grid, Reset) */}
-                <div className="shrink-0 space-y-1.5 bg-[#11140E] p-2">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-medium text-white/85">
-                        Slide {activeMultiIndex + 1}/{multiSlides.length}
-                      </span>
-                      <div className="inline-flex items-center gap-0.5 bg-[#0C0F0A] p-0.5">
-                        <button
-                          type="button"
-                          disabled={multiSlides.length <= 1 || activeMultiIndex === 0}
-                          onClick={() => handleMoveReleaseSlide(activeMultiIndex, -1)}
-                          className="cursor-pointer px-2 py-1 text-xs font-medium text-white/80 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-                          title="Geser slide aktif ke kiri"
-                        >
-                          ←
-                        </button>
-                        <button
-                          type="button"
-                          disabled={
-                            multiSlides.length <= 1 ||
-                            activeMultiIndex >= multiSlides.length - 1
-                          }
-                          onClick={() => handleMoveReleaseSlide(activeMultiIndex, 1)}
-                          className="cursor-pointer px-2 py-1 text-xs font-medium text-white/80 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-                          title="Geser slide aktif ke kanan"
-                        >
-                          →
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1">
-                      <div className="relative">
-                        <button
-                          type="button"
-                          onClick={() => setAutoMenuOpen((v) => !v)}
-                          className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/15"
-                        >
-                          <Sparkles className="h-3 w-3 text-[#B9F005]" />
-                          <span>Isi otomatis</span>
-                          <ChevronDown className="h-3 w-3 text-white/70" />
-                        </button>
-                        {autoMenuOpen && (
-                          <div className="absolute right-0 top-full z-30 mt-1 w-44 bg-[#161A12] p-1 shadow-2xl">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAutoMenuOpen(false);
-                                handleAutoFillReleaseCarousel();
-                              }}
-                              className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs text-white/85 transition hover:bg-white/10 hover:text-white"
-                            >
-                              <Sparkles className="h-3 w-3 text-[#B9F005]" />
-                              <span>
-                                {draft.template === "event"
-                                  ? "Auto 5 gigs"
-                                  : "Auto 5 rilisan"}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAutoMenuOpen(false);
-                                handleBuildReleaseCarouselCaption();
-                              }}
-                              className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs text-white/85 transition hover:bg-white/10 hover:text-white"
-                            >
-                              <Copy className="h-3 w-3 text-white/65" />
-                              <span>Rangkum ke caption</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                {/* Slim top utility bar */}
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 bg-[#11140E] px-2.5 py-1.5">
+                  <span className="text-xs font-medium text-white/80">
+                    Slide {activeMultiIndex + 1}/{multiSlides.length}
+                    <span className="ml-2 text-[11px] text-white/45">
+                      (← → pindah slide)
+                    </span>
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <div className="relative">
                       <button
                         type="button"
-                        disabled={multiSlides.length >= 10}
-                        onClick={handleAddBlankReleaseSlide}
-                        title="Tambah slide kosong baru"
-                        className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-white/85 transition hover:bg-white/15 hover:text-white disabled:opacity-35"
+                        onClick={() => setAutoMenuOpen((v) => !v)}
+                        className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/15"
                       >
-                        <Plus className="h-3 w-3" />
-                        Slide
+                        <Sparkles className="h-3 w-3 text-[#B9F005]" />
+                        <span>Isi otomatis</span>
+                        <ChevronDown className="h-3 w-3 text-white/70" />
                       </button>
-                      {multiSlides.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMultiPreviewMode((m) =>
-                              m === "single" ? "grid" : "single"
-                            )
-                          }
-                          title="Tukar tampilan fokus atau semua slide"
-                          className={`cursor-pointer px-2 py-1 text-[11px] font-medium transition ${
-                            multiPreviewMode === "grid"
-                              ? "bg-white/15 text-white"
-                              : "bg-white/[0.06] text-white/80 hover:bg-white/15 hover:text-white"
-                          }`}
-                        >
-                          {multiPreviewMode === "grid" ? "Fokus" : "Grid"}
-                        </button>
-                      )}
-                      {multiSlides.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (draft.template === "event") {
-                              const initial = createInitialEventSlides();
-                              lastEventIndexRef.current = 0;
-                              setActiveEventIndex(0);
-                              setEventSlides(initial);
-                              setDraft((prev) =>
-                                applyReleaseSlideToDraft(prev, initial[0])
-                              );
-                              return;
-                            }
-                            const activeArticle = feedArticles.find(
-                              (a) => a.id === selectedId
-                            );
-                            const freshSlide = toReleaseSlide(
-                              activeArticle
-                                ? buildDraftFromArticle(activeArticle)
-                                : draft,
-                              activeArticle
-                            );
-                            lastReleaseIndexRef.current = 0;
-                            setActiveReleaseIndex(0);
-                            setReleaseSlides([freshSlide]);
-                            setDraft((prev) =>
-                              applyReleaseSlideToDraft(prev, freshSlide)
-                            );
-                          }}
-                          className="cursor-pointer bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-red-300/85 transition hover:bg-red-500/20 hover:text-red-200"
-                          title="Bersihkan antrean slide dan mulai ulang"
-                        >
-                          Reset
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Uniform fixed-grid slide selector with three-dot delete menu on active tab */}
-                  <div className="grid grid-cols-2 gap-1 sm:grid-cols-5">
-                    {multiSlides.map((slide, idx) => {
-                      const active = idx === activeMultiIndex;
-                      return (
-                        <div
-                          key={slide.id}
-                          className={`relative flex h-7 w-full items-center border-b-2 transition ${
-                            active
-                              ? "border-[#B9F005] bg-white/15 text-white"
-                              : "border-transparent bg-[#0C0F0A] text-white/80 hover:bg-white/10 hover:text-white"
-                          }`}
-                        >
+                      {autoMenuOpen && (
+                        <div className="absolute right-0 top-full z-30 mt-1 w-44 bg-[#161A12] p-1 shadow-2xl">
                           <button
                             type="button"
                             onClick={() => {
-                              setSlideMenuIdx(null);
-                              handleSelectReleaseSlide(idx);
+                              setAutoMenuOpen(false);
+                              handleAutoFillReleaseCarousel();
                             }}
-                            title={slide.title}
-                            className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 px-2 text-left text-xs font-medium"
+                            className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs text-white/85 transition hover:bg-white/10 hover:text-white"
                           >
-                            <span className="shrink-0 text-[11px] text-white/60">
-                              {idx + 1}.
-                            </span>
-                            <span className="truncate">
-                              {slide.title || "Untitled"}
+                            <Sparkles className="h-3 w-3 text-[#B9F005]" />
+                            <span>
+                              {draft.template === "event"
+                                ? "Auto 5 gigs"
+                                : "Auto 5 rilisan"}
                             </span>
                           </button>
-                          {active && multiSlides.length > 1 && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSlideMenuIdx((cur) =>
-                                    cur === idx ? null : idx
-                                  );
-                                }}
-                                title="Opsi slide"
-                                className="flex h-full w-6 shrink-0 cursor-pointer items-center justify-center text-white/70 hover:text-white"
-                              >
-                                <MoreVertical className="h-3 w-3" />
-                              </button>
-                              {slideMenuIdx === idx && (
-                                <div className="absolute right-0 top-full z-30 mt-1 w-32 bg-[#161A12] p-1 shadow-2xl">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setSlideMenuIdx(null);
-                                      if (
-                                        window.confirm(
-                                          `Hapus Slide ${idx + 1}?`
-                                        )
-                                      ) {
-                                        handleRemoveReleaseSlide(idx);
-                                      }
-                                    }}
-                                    className="flex w-full cursor-pointer items-center gap-1.5 px-2 py-1.5 text-left text-xs text-red-300 transition hover:bg-red-500/20"
-                                  >
-                                    <Trash2 className="h-3 w-3" />
-                                    <span>Hapus slide</span>
-                                  </button>
-                                </div>
-                              )}
-                            </>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAutoMenuOpen(false);
+                              handleBuildReleaseCarouselCaption();
+                            }}
+                            className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs text-white/85 transition hover:bg-white/10 hover:text-white"
+                          >
+                            <Copy className="h-3 w-3 text-white/65" />
+                            <span>Rangkum ke caption</span>
+                          </button>
                         </div>
-                      );
-                    })}
+                      )}
+                    </div>
+                    {multiSlides.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMultiPreviewMode((m) =>
+                            m === "single" ? "grid" : "single"
+                          )
+                        }
+                        title="Tukar tampilan fokus atau semua slide"
+                        className={`cursor-pointer px-2 py-1 text-[11px] font-medium transition ${
+                          multiPreviewMode === "grid"
+                            ? "bg-white/15 text-white"
+                            : "bg-white/[0.06] text-white/80 hover:bg-white/15 hover:text-white"
+                        }`}
+                      >
+                        {multiPreviewMode === "grid" ? "Fokus" : "Grid"}
+                      </button>
+                    )}
+                    {multiSlides.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (draft.template === "event") {
+                            const initial = createInitialEventSlides();
+                            lastEventIndexRef.current = 0;
+                            setActiveEventIndex(0);
+                            setEventSlides(initial);
+                            setDraft((prev) =>
+                              applyReleaseSlideToDraft(prev, initial[0])
+                            );
+                            return;
+                          }
+                          const activeArticle = feedArticles.find(
+                            (a) => a.id === selectedId
+                          );
+                          const freshSlide = toReleaseSlide(
+                            activeArticle
+                              ? buildDraftFromArticle(activeArticle)
+                              : draft,
+                            activeArticle
+                          );
+                          lastReleaseIndexRef.current = 0;
+                          setActiveReleaseIndex(0);
+                          setReleaseSlides([freshSlide]);
+                          setDraft((prev) =>
+                            applyReleaseSlideToDraft(prev, freshSlide)
+                          );
+                        }}
+                        className="cursor-pointer bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-red-300/85 transition hover:bg-red-500/20 hover:text-red-200"
+                        title="Bersihkan antrean slide dan mulai ulang"
+                      >
+                        Reset
+                      </button>
+                    )}
                   </div>
                 </div>
 
                 {multiPreviewMode === "grid" && multiSlides.length > 1 ? (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div className="grid flex-1 min-h-0 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3">
                     {multiSlides.map((slide, idx) => {
                       const active = idx === activeMultiIndex;
                       return (
@@ -4999,92 +5088,258 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                   </div>
                 ) : (
                   <FitArtboard
-                  width={1080}
-                  height={1350}
-                  onCanvasClick={handleCanvasElementClick}
-                >
+                    width={1080}
+                    height={1350}
+                    onCanvasClick={handleCanvasElementClick}
+                  >
                     <canvas ref={releaseRef} className="h-full w-full" />
                   </FitArtboard>
                 )}
+
+                {/* Canva-style Bottom Slide Thumbnail Strip (Nawrelease & Weekly Gigs) */}
+                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-2.5 py-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+                    {multiSlides.map((slide, idx) => {
+                      const active = idx === activeMultiIndex;
+                      return (
+                        <button
+                          key={slide.id}
+                          type="button"
+                          onClick={() => {
+                            handleSelectReleaseSlide(idx);
+                          }}
+                          title={`${idx + 1}. ${slide.title || "Untitled"}`}
+                          className={`relative h-14 w-[45px] shrink-0 cursor-pointer overflow-hidden bg-[#0C0F0A] transition ${
+                            active
+                              ? "ring-2 ring-[#B9F005]"
+                              : "ring-1 ring-white/15 hover:ring-white/40"
+                          }`}
+                        >
+                          <MultiSlidePreviewThumb
+                            slide={slide}
+                            baseDraft={draft}
+                            palette={palette}
+                            isEventMode={draft.template === "event"}
+                          />
+                          <span className="pointer-events-none absolute bottom-0.5 left-0.5 bg-black/75 px-1 text-[9px] font-bold text-white">
+                            {idx + 1}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      disabled={multiSlides.length >= 10}
+                      onClick={handleAddBlankReleaseSlide}
+                      title="Tambah slide baru"
+                      className="flex h-14 w-[45px] shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 border border-dashed border-white/20 bg-[#0C0F0A] text-[10px] font-medium text-white/70 transition hover:border-[#B9F005] hover:text-white disabled:opacity-35"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Slide</span>
+                    </button>
+                  </div>
+
+                  {/* Active slide actions: move left/right, duplicate, delete */}
+                  <div className="flex shrink-0 items-center gap-1 bg-[#0C0F0A] p-1">
+                    <button
+                      type="button"
+                      disabled={multiSlides.length <= 1 || activeMultiIndex === 0}
+                      onClick={() => handleMoveReleaseSlide(activeMultiIndex, -1)}
+                      title="Geser slide aktif ke kiri"
+                      className="cursor-pointer px-1.5 py-1 text-xs text-white/80 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      ←
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        multiSlides.length <= 1 ||
+                        activeMultiIndex >= multiSlides.length - 1
+                      }
+                      onClick={() => handleMoveReleaseSlide(activeMultiIndex, 1)}
+                      title="Geser slide aktif ke kanan"
+                      className="cursor-pointer px-1.5 py-1 text-xs text-white/80 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      →
+                    </button>
+                    <button
+                      type="button"
+                      disabled={multiSlides.length >= 10}
+                      onClick={() => handleDuplicateReleaseSlide(activeMultiIndex)}
+                      title="Duplikat slide aktif"
+                      className="cursor-pointer p-1 text-white/80 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={multiSlides.length <= 1}
+                      onClick={() => {
+                        if (
+                          window.confirm(`Hapus Slide ${activeMultiIndex + 1}?`)
+                        ) {
+                          handleRemoveReleaseSlide(activeMultiIndex);
+                        }
+                      }}
+                      title="Hapus slide aktif"
+                      className="cursor-pointer p-1 text-red-300/85 hover:bg-red-500/20 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
             {draft.template === "chart" && (
-              <FitArtboard width={1080} height={1350}>
-                <canvas ref={releaseRef} className="h-full w-full" />
-              </FitArtboard>
+              <div className="flex h-full min-h-0 flex-col gap-2">
+                <FitArtboard width={1080} height={1350}>
+                  <canvas ref={releaseRef} className="h-full w-full" />
+                </FitArtboard>
+                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-2.5 py-2">
+                  <div className="flex items-center gap-2">
+                    <div className="relative h-14 w-[45px] shrink-0 overflow-hidden bg-[#0C0F0A] ring-2 ring-[#B9F005]">
+                      <SingleSlidePreviewThumb
+                        template="chart"
+                        draft={draft}
+                        palette={palette}
+                      />
+                      <span className="pointer-events-none absolute bottom-0.5 left-0.5 bg-black/75 px-1 text-[9px] font-bold text-white">
+                        1
+                      </span>
+                    </div>
+                    <span className="text-xs font-medium text-white/75">
+                      Top 5 Chart · 4:5 (1080×1350)
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-white/55">Slide 1/1</span>
+                </div>
+              </div>
             )}
 
             {draft.template === "quote" && (
-              <FitArtboard
-                width={1080}
-                height={(draft.quoteAspect ?? "story") === "story" ? 1920 : 1350}
-              >
-                <canvas ref={releaseRef} className="h-full w-full" />
-              </FitArtboard>
+              <div className="flex h-full min-h-0 flex-col gap-2">
+                <FitArtboard
+                  width={1080}
+                  height={(draft.quoteAspect ?? "story") === "story" ? 1920 : 1350}
+                >
+                  <canvas ref={releaseRef} className="h-full w-full" />
+                </FitArtboard>
+                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-2.5 py-2">
+                  <div className="flex items-center gap-2">
+                    <div
+                      className={`relative h-14 shrink-0 overflow-hidden bg-[#0C0F0A] ring-2 ring-[#B9F005] ${
+                        (draft.quoteAspect ?? "story") === "story"
+                          ? "w-[32px]"
+                          : "w-[45px]"
+                      }`}
+                    >
+                      <SingleSlidePreviewThumb
+                        template="quote"
+                        draft={draft}
+                        palette={palette}
+                      />
+                      <span className="pointer-events-none absolute bottom-0.5 left-0.5 bg-black/75 px-1 text-[9px] font-bold text-white">
+                        1
+                      </span>
+                    </div>
+                    <span className="text-xs font-medium text-white/75">
+                      Quote Artis ·{" "}
+                      {(draft.quoteAspect ?? "story") === "story"
+                        ? "9:16 (1080×1920)"
+                        : "4:5 (1080×1350)"}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-white/55">Slide 1/1</span>
+                </div>
+              </div>
             )}
 
             {draft.template === "reels" && (
-              <FitArtboard width={1080} height={1920}>
-                <div
-                  className="relative h-full w-full overflow-hidden bg-[#0C0F0A]"
-                  style={
-                    reelsPreviewTransparent
-                      ? {
-                          backgroundImage:
-                            "linear-gradient(45deg, #222 25%, transparent 25%), linear-gradient(-45deg, #222 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #222 75%), linear-gradient(-45deg, transparent 75%, #222 75%)",
-                          backgroundSize: "20px 20px",
-                          backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0px",
-                        }
-                      : undefined
-                  }
-                >
-                  {videoFileUrl && !reelsPreviewTransparent && (
-                    <video
-                      key={videoFileUrl}
-                      src={videoFileUrl}
-                      controls
-                      playsInline
-                      loop
-                      onLoadedMetadata={() => setPreviewShowHook(true)}
-                      onTimeUpdate={(e) => {
-                        const shouldShow = e.currentTarget.currentTime <= hookSeconds;
-                        setPreviewShowHook((prev) =>
-                          prev === shouldShow ? prev : shouldShow
-                        );
-                      }}
-                      onSeeked={(e) => {
-                        setPreviewShowHook(e.currentTarget.currentTime <= hookSeconds);
-                      }}
-                      onEnded={() => setPreviewShowHook(true)}
-                      className="h-full w-full object-cover"
-                    />
-                  )}
-                  <canvas
-                    ref={reelsRef}
-                    className={
-                      videoFileUrl && !reelsPreviewTransparent
-                        ? "pointer-events-none absolute inset-0 h-full w-full object-contain"
-                        : "h-full w-full object-contain"
+              <div className="flex h-full min-h-0 flex-col gap-2">
+                <FitArtboard width={1080} height={1920}>
+                  <div
+                    className="relative h-full w-full overflow-hidden bg-[#0C0F0A]"
+                    style={
+                      reelsPreviewTransparent
+                        ? {
+                            backgroundImage:
+                              "linear-gradient(45deg, #222 25%, transparent 25%), linear-gradient(-45deg, #222 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #222 75%), linear-gradient(-45deg, transparent 75%, #222 75%)",
+                            backgroundSize: "20px 20px",
+                            backgroundPosition:
+                              "0 0, 0 10px, 10px -10px, -10px 0px",
+                          }
+                        : undefined
                     }
-                  />
-                  {showSafeZone && (
-                    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between text-[9px] font-semibold uppercase tracking-wider text-white/90">
-                      <div className="flex h-[11%] items-center justify-center border-b border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20">
-                        Header / Status Bar
-                      </div>
-                      <div className="relative flex-1">
-                        <div className="absolute bottom-2 right-0 flex h-[56%] w-[16%] items-center justify-center border-l border-t border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20 text-center leading-tight">
-                          Like &amp; Share
+                  >
+                    {videoFileUrl && !reelsPreviewTransparent && (
+                      <video
+                        key={videoFileUrl}
+                        src={videoFileUrl}
+                        controls
+                        playsInline
+                        loop
+                        onLoadedMetadata={() => setPreviewShowHook(true)}
+                        onTimeUpdate={(e) => {
+                          const shouldShow =
+                            e.currentTarget.currentTime <= hookSeconds;
+                          setPreviewShowHook((prev) =>
+                            prev === shouldShow ? prev : shouldShow
+                          );
+                        }}
+                        onSeeked={(e) => {
+                          setPreviewShowHook(
+                            e.currentTarget.currentTime <= hookSeconds
+                          );
+                        }}
+                        onEnded={() => setPreviewShowHook(true)}
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                    <canvas
+                      ref={reelsRef}
+                      className={
+                        videoFileUrl && !reelsPreviewTransparent
+                          ? "pointer-events-none absolute inset-0 h-full w-full object-contain"
+                          : "h-full w-full object-contain"
+                      }
+                    />
+                    {showSafeZone && (
+                      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between text-[9px] font-semibold uppercase tracking-wider text-white/90">
+                        <div className="flex h-[11%] items-center justify-center border-b border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20">
+                          Header / Status Bar
+                        </div>
+                        <div className="relative flex-1">
+                          <div className="absolute bottom-2 right-0 flex h-[56%] w-[16%] items-center justify-center border-l border-t border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20 text-center leading-tight">
+                            Like &amp; Share
+                          </div>
+                        </div>
+                        <div className="flex h-[20%] items-center justify-center border-t border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20">
+                          Caption &amp; Username Area
                         </div>
                       </div>
-                      <div className="flex h-[20%] items-center justify-center border-t border-dashed border-[#FF8E72]/80 bg-[#FF8E72]/20">
-                        Caption &amp; Username Area
-                      </div>
+                    )}
+                  </div>
+                </FitArtboard>
+                <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-2.5 py-2">
+                  <div className="flex items-center gap-2">
+                    <div className="relative h-14 w-[32px] shrink-0 overflow-hidden bg-[#0C0F0A] ring-2 ring-[#B9F005]">
+                      <SingleSlidePreviewThumb
+                        template="reels"
+                        draft={draft}
+                        palette={palette}
+                      />
+                      <span className="pointer-events-none absolute bottom-0.5 left-0.5 bg-black/75 px-1 text-[9px] font-bold text-white">
+                        1
+                      </span>
                     </div>
-                  )}
+                    <span className="text-xs font-medium text-white/75">
+                      Reels · 9:16 (1080×1920)
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-white/55">Slide 1/1</span>
                 </div>
-              </FitArtboard>
+              </div>
             )}
             </div>
 
