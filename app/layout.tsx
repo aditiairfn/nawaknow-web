@@ -30,6 +30,7 @@ const apfelGrotezk = localFont({
   ],
   variable: "--font-heading",
   display: "swap",
+  preload: false,
 });
 
 const switzer = localFont({
@@ -85,12 +86,18 @@ export default function RootLayout({
       lang="id"
       className={`${apfelGrotezk.variable} ${switzer.variable} dark h-full antialiased`}
     >
+      <head>
+        <link
+          rel="preconnect"
+          href="https://lh3.googleusercontent.com"
+        />
+      </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         {adsenseClientId ? (
           <Script
             id="adsense-init"
             async
-            strategy="afterInteractive"
+            strategy="lazyOnload"
             src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsenseClientId}`}
             crossOrigin="anonymous"
           />

@@ -7,7 +7,9 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { ArticleBody } from "@/components/post/article-body";
 import { ArticleHeader } from "@/components/post/article-header";
+import { MediaEmbedPlayer } from "@/components/post/media-embed-player";
 import { PostBackLink } from "@/components/post/post-back-link";
+import { ReadingProgress } from "@/components/post/reading-progress";
 import { RelatedPosts } from "@/components/post/related-posts";
 import { ShareButtons } from "@/components/post/share-buttons";
 import { getSheetPostBySlug, getSheetPosts } from "@/lib/music-feed";
@@ -116,6 +118,7 @@ export default async function PostPage({ params }: PostPageProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
       />
       <SiteHeader />
+      <ReadingProgress />
       <main className="flex-1">
         <div className="mx-auto max-w-7xl px-4 pt-4 pb-3 sm:py-6">
           <PostBackLink />
@@ -138,6 +141,7 @@ export default async function PostPage({ params }: PostPageProps) {
                   </figcaption>
                 ) : null}
               </figure>
+              <MediaEmbedPlayer url={post.mediaUrl} title={post.title} />
               <ArticleBody post={post} />
               <ShareButtons title={post.title} slug={post.slug} />
               <HybridAdBanner

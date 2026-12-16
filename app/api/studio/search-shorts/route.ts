@@ -32,7 +32,14 @@ function parseDurationSeconds(text: string | undefined): number {
 
 function parseCompactViewCount(text: string | undefined): number {
   if (!text) return 0;
-  const match = text.match(/([\d.,]+)\s*([KMB])?/i);
+  const viewPhrase = text.match(
+    /([\d.,]+)\s*([KMB])?\s*(?:views?|x\s*ditonton|ditonton|penayangan)/i
+  );
+  const match =
+    viewPhrase ||
+    (/^\s*[\d.,]+\s*[KMB]?\s*$/i.test(text)
+      ? text.match(/([\d.,]+)\s*([KMB])?/i)
+      : null);
   if (!match) return 0;
   const num = Number(match[1].replace(/,/g, ""));
   if (Number.isNaN(num)) return 0;
@@ -119,11 +126,15 @@ async function fetchYoutubeSearchMonth(
         s.overlayMetadata?.primaryText?.content?.trim() || "YouTube Shorts";
       const viewsRaw =
         s.overlayMetadata?.secondaryText?.content || s.accessibilityText || "";
+      const secMatch = (s.accessibilityText || "").match(
+        /(\d+)\s*(?:seconds?|sec|detik)/i
+      );
+      const parsedDuration = secMatch ? Number(secMatch[1]) : 0;
       items.push({
         id,
         url: `https://www.youtube.com/shorts/${id}`,
         title,
-        duration: 60,
+        duration: Number.isFinite(parsedDuration) ? parsedDuration : 0,
         viewCount: parseCompactViewCount(viewsRaw),
         uploader: "YouTube Shorts",
         thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
@@ -190,7 +201,7 @@ export async function GET(request: NextRequest) {
       withShortsTag !== baseQuery
         ? fetchYoutubeSearchMonth(withShortsTag, "EgIIBA%3D%3D")
         : Promise.resolve([]),
-      fetchYoutubeSearchMonth(withShortsTag, ""),
+      fetchYoutubeSearchMonth(baseQuery, "EgQIBBAB"),
     ]);
 
     const batchA = resA.status === "fulfilled" ? resA.value : [];

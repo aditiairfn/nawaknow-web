@@ -4,6 +4,7 @@ import { ImagePlaceholder } from "@/components/home/image-placeholder";
 import { formatDate } from "@/lib/format";
 import { postHref } from "@/lib/post-url";
 import type { Post } from "@/lib/types/post";
+import { cn } from "@/lib/utils";
 
 type TrendingItemProps = {
   post: Post;
@@ -14,22 +15,29 @@ export function TrendingItem({ post, rank }: TrendingItemProps) {
   return (
     <Link
       href={postHref(post.slug)}
-      className="group flex gap-3 rounded-lg p-1 -m-1 transition-colors hover:bg-muted/50"
+      className="group flex items-start gap-3.5 py-3 transition-colors"
     >
-      <span className="mt-1 w-5 shrink-0 text-sm font-semibold text-muted-foreground">
-        {rank}
+      <span
+        className={cn(
+          "w-7 shrink-0 pt-0.5 font-heading text-xl font-bold tabular-nums leading-none tracking-tight",
+          rank === 1 ? "text-primary" : "text-muted-foreground/60"
+        )}
+      >
+        0{rank}
       </span>
-      <ImagePlaceholder
-        aspectRatio="square"
-        src={post.imageUrl}
-        alt={post.title}
-        className="w-16 shrink-0"
-      />
+      <div className="w-14 shrink-0 overflow-hidden bg-muted">
+        <ImagePlaceholder
+          aspectRatio="square"
+          src={post.imageUrl}
+          alt={post.title}
+          className="rounded-none border-0 transition-transform duration-300 group-hover:scale-105"
+        />
+      </div>
       <div className="min-w-0 flex-1 space-y-1">
-        <h3 className="line-clamp-2 font-heading text-sm font-medium leading-snug transition-colors group-hover:text-primary">
+        <h3 className="line-clamp-2 font-heading text-sm font-semibold leading-snug transition-colors group-hover:text-primary">
           {post.title}
         </h3>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
           {post.category} · {formatDate(post.publishedAt)}
         </p>
       </div>

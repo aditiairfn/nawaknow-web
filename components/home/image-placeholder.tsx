@@ -1,9 +1,24 @@
 "use client";
 
-import Image from "next/image";
+import Image, { type ImageLoader } from "next/image";
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
+
+function extractGoogleDriveId(url: string): string | null {
+  const thumbMatch = url.match(/drive\.google\.com\/thumbnail\?(?:.*&)?id=([^&]+)/i);
+  if (thumbMatch) return thumbMatch[1];
+  const lh3Match = url.match(/lh3\.googleusercontent\.com\/d\/([^=/\?]+)/i);
+  return lh3Match ? lh3Match[1] : null;
+}
+
+const googleDriveLoader: ImageLoader = ({ src, width }) => {
+  const id = extractGoogleDriveId(src);
+  if (!id) return src;
+  const clamped = Math.min(Math.max(width, 256), 750);
+  const q = clamped >= 640 ? 65 : 60;
+  return `https://lh3.googleusercontent.com/d/${id}=w${clamped}-rj-l${q}`;
+};
 
 type AspectRatio = "video" | "square" | "wide";
 
@@ -14,9 +29,9 @@ const aspectClasses: Record<AspectRatio, string> = {
 };
 
 const sizeHints: Record<AspectRatio, string> = {
-  square: "(max-width: 640px) 160px, 280px",
-  video: "(max-width: 768px) 100vw, (max-width: 1280px) 60vw, 960px",
-  wide: "(max-width: 768px) 100vw, 1200px",
+  square: "(max-width: 640px) 45vw, 240px",
+  video: "(max-width: 640px) 384px, (max-width: 1024px) 46vw, 420px",
+  wide: "(max-width: 768px) 92vw, 750px",
 };
 
 type ImagePlaceholderProps = {
@@ -52,6 +67,7 @@ export function ImagePlaceholder({
             src={src}
             alt={alt || "Nawaknow Media"}
             loading={priority ? "eager" : "lazy"}
+            decoding={priority ? "sync" : "async"}
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
             style={{ imageOrientation: "from-image" }}
@@ -62,10 +78,14 @@ export function ImagePlaceholder({
             src={src}
             alt={alt || "Nawaknow Media"}
             fill
+            loader={extractGoogleDriveId(src) ? googleDriveLoader : undefined}
             priority={priority}
+            loading={priority ? "eager" : "lazy"}
+            decoding={priority ? "sync" : "async"}
             fetchPriority={priority ? "high" : undefined}
-            sizes={sizeHints[aspectRatio]}
-            quality={85}
+            sizes={priority ? "(max-width: 640px) 380px, (max-width: 1024px) 640px, 750px" : sizeHints[aspectRatio]}
+            quality={70}
+            referrerPolicy="no-referrer"
             onError={() => setUseDirectImg(true)}
             style={{ imageOrientation: "from-image" }}
             className="object-cover object-[center_25%] transition-transform duration-300 group-hover:scale-[1.02]"

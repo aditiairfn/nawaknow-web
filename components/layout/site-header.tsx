@@ -1,10 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Search } from "lucide-react";
 
+import { HeaderSearch } from "@/components/layout/header-search";
 import { MobileHeaderActions } from "@/components/layout/mobile-header-actions";
 import { SiteHeaderAuth } from "@/components/layout/site-header-auth";
-import { Input } from "@/components/ui/input";
 
 const programLinks = [
   { href: "/", label: "Home" },
@@ -45,12 +44,8 @@ export function SiteHeader() {
               height={30}
               style={{ width: "auto" }}
               className="h-5 object-contain sm:h-8"
-              priority
             />
           </Link>
-          <span className="hidden border-l border-border pl-4 text-xs font-medium uppercase tracking-widest text-muted-foreground lg:inline-block">
-            Indonesian Music &amp; Culture
-          </span>
         </div>
 
         {/* Mobile: Search toggle + Account + Hamburger Menu */}
@@ -61,19 +56,7 @@ export function SiteHeader() {
 
         {/* Desktop: Full Search + Account */}
         <div className="hidden w-full max-w-md items-center justify-end gap-2.5 sm:flex">
-          <form action="/search" method="GET" className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              name="q"
-              placeholder="Search artists, releases, gigs..."
-              className="h-10 pl-9 text-sm"
-              aria-label="Search artists, releases, and gigs"
-            />
-          </form>
+          <HeaderSearch />
           <SiteHeaderAuth />
         </div>
       </div>

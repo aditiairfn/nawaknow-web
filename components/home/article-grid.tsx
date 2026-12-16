@@ -1,23 +1,26 @@
-import { ArticleCard } from "@/components/home/article-card";
+import { PaginatedArticleFeed } from "@/components/home/paginated-article-feed";
 import type { Post } from "@/lib/types/post";
-import { cn } from "@/lib/utils";
 
 type ArticleGridProps = {
   posts: Post[];
+  pageSize?: number;
+  showCategoryFilter?: boolean;
   className?: string;
 };
 
-export function ArticleGrid({ posts, className }: ArticleGridProps) {
+export function ArticleGrid({
+  posts,
+  pageSize = 12,
+  showCategoryFilter = false,
+  className,
+}: ArticleGridProps) {
   return (
-    <section className={cn("space-y-6", className)}>
-      <h2 className="font-heading text-2xl font-semibold tracking-tight">
-        Latest Stories
-      </h2>
-      <div className="flex flex-col gap-4">
-        {posts.map((post) => (
-          <ArticleCard key={post.id} post={post} />
-        ))}
-      </div>
-    </section>
+    <PaginatedArticleFeed
+      posts={posts}
+      pageSize={pageSize}
+      title="Latest Stories"
+      showCategoryFilter={showCategoryFilter}
+      className={className}
+    />
   );
 }

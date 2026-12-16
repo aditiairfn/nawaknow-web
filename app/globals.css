@@ -153,3 +153,22 @@
     cursor: not-allowed;
   }
 }
+
+@keyframes nawa-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.nawa-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: nawa-marquee 38s linear infinite;
+}
+
+.nawa-marquee:hover .nawa-marquee-track {
+  animation-play-state: paused;
+}

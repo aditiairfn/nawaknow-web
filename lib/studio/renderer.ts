@@ -5,6 +5,11 @@ export const IG_HEIGHT = 1350;
 export const REELS_WIDTH = 1080;
 export const REELS_HEIGHT = 1920;
 
+// Official NAWAKNOW_GUIDELINE_V1_191024.pdf layout constants
+export const NAWA_MARGIN = 50;
+export const NAWA_GUTTER = 25;
+export const NAWA_HIDDEN_AREA = 135; // 4:5 top & bottom hidden area (outside 1:1 profile crop)
+
 const TEMPLATE_CACHE = new Map<string, HTMLImageElement>();
 let fontsLoadedPromise: Promise<void> | null = null;
 
@@ -56,7 +61,10 @@ export async function loadCanvasImage(src: string): Promise<HTMLImageElement | n
   const resolved = resolveProxiedImageUrl(src);
   if (!resolved) return null;
 
-  if (resolved.startsWith("/templates/") && TEMPLATE_CACHE.has(resolved)) {
+  if (
+    (resolved.startsWith("/templates/") || resolved.startsWith("/images/")) &&
+    TEMPLATE_CACHE.has(resolved)
+  ) {
     return TEMPLATE_CACHE.get(resolved) ?? null;
   }
 
@@ -64,7 +72,7 @@ export async function loadCanvasImage(src: string): Promise<HTMLImageElement | n
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      if (resolved.startsWith("/templates/")) {
+      if (resolved.startsWith("/templates/") || resolved.startsWith("/images/")) {
         TEMPLATE_CACHE.set(resolved, img);
       }
       resolve(img);
@@ -147,6 +155,28 @@ function drawTintedRegion(
   octx.fillRect(0, 0, sw, sh);
 
   ctx.drawImage(off, 0, 0, sw, sh, dx, dy, dw, dh);
+}
+
+/**
+ * Enforces NAWAKNOW_GUIDELINE_V1_191024.pdf Color Pairings (p. 26):
+ * Lime (#B9F005) is never paired on Day (#F7FFF7). Falls back to Burgundy (#74121D)
+ * or the provided fallback color when a pairing would violate contrast/guideline rules.
+ */
+function getSafeGuidelineAccent(
+  bgHex: string,
+  preferredHex: string,
+  fallbackHex: string
+): string {
+  const bg = bgHex.toUpperCase();
+  const pref = preferredHex.toUpperCase();
+  const fb = fallbackHex.toUpperCase();
+  if (bg === "#F7FFF7" && pref === "#B9F005") {
+    return fb !== "#F7FFF7" && fb !== "#B9F005" ? fallbackHex : "#74121D";
+  }
+  if (pref === bg) {
+    return fb !== bg ? fallbackHex : bg === "#F7FFF7" ? "#74121D" : "#F7FFF7";
+  }
+  return preferredHex;
 }
 
 function drawRecoloredWeeklyFooter(
@@ -410,12 +440,13 @@ export async function renderCarouselSlide1(
   let fontSize = Math.round(62 * textScale);
   let lineHeight = Math.round(fontSize * 1.22);
   let lines: string[] = [];
-  for (const baseSize of [62, 54, 48]) {
+  for (const baseSize of [62, 54, 48, 42, 36]) {
     fontSize = Math.round(baseSize * textScale);
-    lineHeight = Math.round(fontSize * 1.22);
+    lineHeight = Math.round(fontSize * 1.2);
     ctx.font = `500 ${fontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
-    lines = wrapTextLines(ctx, headline, boxMaxW, 4);
-    if (lines.length * lineHeight <= bandHeight - 72) break;
+    const maxL = baseSize <= 42 ? 5 : 4;
+    lines = wrapTextLines(ctx, headline, boxMaxW, maxL);
+    if (lines.length * lineHeight <= bandHeight - 56) break;
   }
 
   ctx.fillStyle = palette.primaryBg;
@@ -437,33 +468,38 @@ export async function renderCarouselSlide1(
   }
 }
 
-export async function renderCarouselSlide2(
-  canvas: HTMLCanvasElement,
+async function drawCarouselHeaderAndPhoto(
+  ctx: CanvasRenderingContext2D,
+  imageUrl: string,
   draft: StudioDraft,
-  palette: PalettePreset
-) {
-  canvas.width = IG_WIDTH;
-  canvas.height = IG_HEIGHT;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  await ensureStudioFonts();
-
+  palette: PalettePreset,
+  cropOverride?: { x?: number; y?: number; zoom?: number }
+): Promise<number> {
   ctx.fillStyle = palette.slide2BodyBg;
   ctx.fillRect(0, 0, IG_WIDTH, IG_HEIGHT);
 
-  const headerH = 128;
+  const headerH = NAWA_HIDDEN_AREA;
   ctx.fillStyle = palette.slide2HeaderBg;
   ctx.fillRect(0, 0, IG_WIDTH, headerH);
 
   const [img, weeklyTemplate] = await Promise.all([
-    loadCanvasImage(draft.secondaryImageUrl || draft.imageUrl),
+    loadCanvasImage(imageUrl),
     loadCanvasImage("/templates/weekly.png"),
   ]);
 
   if (weeklyTemplate) {
     if (palette.slide2HeaderText.toUpperCase() === "#F7FFF7") {
-      ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, headerH, 0, 0, IG_WIDTH, headerH);
+      ctx.drawImage(
+        weeklyTemplate,
+        0,
+        0,
+        IG_WIDTH,
+        128,
+        0,
+        3,
+        IG_WIDTH,
+        128
+      );
     } else {
       drawTintedRegion(
         ctx,
@@ -471,20 +507,20 @@ export async function renderCarouselSlide2(
         0,
         0,
         IG_WIDTH,
-        headerH,
+        128,
         0,
-        0,
+        3,
         IG_WIDTH,
-        headerH,
+        128,
         palette.slide2HeaderText
       );
     }
   }
 
-  const photoX = 86;
-  const photoY = 160;
+  const photoX = NAWA_MARGIN;
+  const photoY = headerH + NAWA_GUTTER;
   const photoW = IG_WIDTH - photoX * 2;
-  const photoH = 540;
+  const photoH = 480;
 
   ctx.fillStyle = "#1E201B";
   ctx.fillRect(photoX, photoY, photoW, photoH);
@@ -497,79 +533,288 @@ export async function renderCarouselSlide2(
       photoY,
       photoW,
       photoH,
-      draft.photoX,
-      draft.photoY,
-      draft.photoZoom
+      cropOverride?.x ?? draft.photoX,
+      cropOverride?.y ?? draft.photoY,
+      cropOverride?.zoom ?? draft.photoZoom
     );
   }
+
+  return photoY + photoH;
+}
+
+export async function renderCarouselSlide2(
+  canvas: HTMLCanvasElement,
+  draft: StudioDraft,
+  palette: PalettePreset
+) {
+  canvas.width = IG_WIDTH;
+  canvas.height = IG_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  await ensureStudioFonts();
+
+  const isThreeSlide = draft.carouselSlideCount === 3;
+  const slide2Img = draft.secondaryImageUrl || draft.imageUrl;
+  const sameAsSlide1 = slide2Img === draft.imageUrl;
+  const photoBottomY = await drawCarouselHeaderAndPhoto(
+    ctx,
+    slide2Img,
+    draft,
+    palette,
+    sameAsSlide1
+      ? {
+          x: Math.min(0.85, (draft.photoX ?? 0.5) + 0.1),
+          y: Math.max(0.15, (draft.photoY ?? 0.35) - 0.08),
+          zoom: Math.min(2, (draft.photoZoom || 1) * 1.18),
+        }
+      : undefined
+  );
 
   const textScale = draft.textSizeScale || 1;
   const offsetX = draft.textOffsetX || 0;
   const offsetY = draft.textOffsetY || 0;
-  const contentX = 86 + offsetX;
-  const maxContentW = IG_WIDTH - 86 * 2;
-  let cursorY = photoY + photoH + 56 + offsetY;
-
-  ctx.fillStyle = palette.slide2BodyText;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-
-  const subSize = Math.round(32 * textScale);
-  const subLH = Math.round(42 * textScale);
-  ctx.font = `500 ${subSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
-  const subLines = wrapTextLines(ctx, draft.detailSubheading, maxContentW, 2);
-  subLines.forEach((line) => {
-    ctx.fillText(line, contentX, cursorY);
-    cursorY += subLH;
-  });
-
-  cursorY += Math.round(24 * textScale);
-
-  const bulletHeadSize = Math.round(30 * textScale);
-  const bulletHeadLH = Math.round(42 * textScale);
-  if (draft.bulletHeading.trim()) {
-    ctx.font = `500 ${bulletHeadSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
-    ctx.fillText(draft.bulletHeading.trim(), contentX, cursorY);
-    cursorY += bulletHeadLH;
-  }
+  const contentX = NAWA_MARGIN + offsetX;
+  const maxContentW = IG_WIDTH - NAWA_MARGIN * 2;
+  const startY = photoBottomY + 42 + offsetY;
+  const maxBottomY = IG_HEIGHT - NAWA_MARGIN;
+  const availableH = Math.max(240, maxBottomY - startY);
 
   const bullets = draft.bulletsText
     .split("\n")
     .map((b) => b.replace(/^[•\-*]\s*/, "").trim())
     .filter(Boolean)
-    .slice(0, 4);
+    .slice(0, isThreeSlide ? 5 : 4);
 
-  const bulletSize = Math.round(28 * textScale);
-  const bulletLH = Math.round(37 * textScale);
-  ctx.font = `500 ${bulletSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
-  for (const b of bullets) {
-    const wrapped = wrapTextLines(ctx, `• ${b}`, maxContentW, 2);
-    for (const line of wrapped) {
-      if (cursorY > IG_HEIGHT - 190) break;
-      ctx.fillText(line, contentX, cursorY);
-      cursorY += bulletLH;
+  const measureAndLayout = (fit: number) => {
+    const s = textScale * fit;
+    const subSize = Math.round(31 * s);
+    const subLH = Math.round(41 * s);
+    const headSize = Math.round(29 * s);
+    const headLH = Math.round(39 * s);
+    const bulletSize = Math.round(27 * s);
+    const bulletLH = Math.round(36 * s);
+    const bottomSize = Math.round(27 * s);
+    const bottomLH = Math.round(36 * s);
+    const gap = Math.round(24 * s);
+
+    ctx.font = `500 ${subSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    const subLines = draft.detailSubheading.trim()
+      ? wrapTextLines(ctx, draft.detailSubheading.trim(), maxContentW, 2)
+      : [];
+
+    ctx.font = `500 ${headSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    const bulletHeadLines = draft.bulletHeading.trim()
+      ? wrapTextLines(ctx, draft.bulletHeading.trim(), maxContentW, 1)
+      : [];
+
+    ctx.font = `500 ${bulletSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    const bulletLines: string[] = [];
+    for (const b of bullets) {
+      bulletLines.push(...wrapTextLines(ctx, `• ${b}`, maxContentW, 4));
     }
-  }
 
-  cursorY += Math.round(24 * textScale);
+    ctx.font = `500 ${headSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    const bottomHeadLines =
+      !isThreeSlide && draft.bottomHeading.trim()
+        ? wrapTextLines(ctx, draft.bottomHeading.trim(), maxContentW, 1)
+        : [];
 
-  if (draft.bottomHeading.trim() && cursorY < IG_HEIGHT - 120) {
-    ctx.font = `500 ${bulletHeadSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
-    ctx.fillText(draft.bottomHeading.trim(), contentX, cursorY);
-    cursorY += bulletHeadLH;
-  }
-
-  if (draft.bottomText.trim() && cursorY < IG_HEIGHT - 70) {
-    const bottomSize = Math.round(27 * textScale);
-    const bottomLH = Math.round(36 * textScale);
     ctx.font = `500 ${bottomSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
-    const bottomLines = wrapTextLines(ctx, draft.bottomText, maxContentW, 4);
-    for (const line of bottomLines) {
-      if (cursorY > IG_HEIGHT - 48) break;
+    const bottomLines =
+      !isThreeSlide && draft.bottomText.trim()
+        ? wrapTextLines(ctx, draft.bottomText.trim(), maxContentW, 6)
+        : [];
+
+    const totalH =
+      subLines.length * subLH +
+      (subLines.length > 0 && (bulletHeadLines.length > 0 || bulletLines.length > 0)
+        ? gap
+        : 0) +
+      bulletHeadLines.length * headLH +
+      bulletLines.length * bulletLH +
+      (bottomHeadLines.length > 0 || bottomLines.length > 0 ? gap : 0) +
+      bottomHeadLines.length * headLH +
+      bottomLines.length * bottomLH;
+
+    return {
+      subSize,
+      subLH,
+      headSize,
+      headLH,
+      bulletSize,
+      bulletLH,
+      bottomSize,
+      bottomLH,
+      gap,
+      subLines,
+      bulletHeadLines,
+      bulletLines,
+      bottomHeadLines,
+      bottomLines,
+      totalH,
+    };
+  };
+
+  let layout = measureAndLayout(1);
+  for (const fit of [0.92, 0.85, 0.78, 0.72, 0.66]) {
+    if (layout.totalH <= availableH) break;
+    layout = measureAndLayout(fit);
+  }
+
+  let cursorY = startY;
+  ctx.fillStyle = palette.slide2BodyText;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+
+  if (layout.subLines.length > 0) {
+    ctx.font = `500 ${layout.subSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    for (const line of layout.subLines) {
       ctx.fillText(line, contentX, cursorY);
-      cursorY += bottomLH;
+      cursorY += layout.subLH;
+    }
+    if (layout.bulletHeadLines.length > 0 || layout.bulletLines.length > 0) {
+      cursorY += layout.gap;
     }
   }
+
+  if (layout.bulletHeadLines.length > 0) {
+    ctx.font = `500 ${layout.headSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    for (const line of layout.bulletHeadLines) {
+      if (cursorY + layout.headLH > maxBottomY) break;
+      ctx.fillText(line, contentX, cursorY);
+      cursorY += layout.headLH;
+    }
+  }
+
+  if (layout.bulletLines.length > 0) {
+    ctx.font = `500 ${layout.bulletSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    for (const line of layout.bulletLines) {
+      if (cursorY + layout.bulletLH > maxBottomY) break;
+      ctx.fillText(line, contentX, cursorY);
+      cursorY += layout.bulletLH;
+    }
+  }
+
+  if (layout.bottomHeadLines.length > 0 || layout.bottomLines.length > 0) {
+    cursorY += layout.gap;
+  }
+
+  if (layout.bottomHeadLines.length > 0 && cursorY + layout.headLH <= maxBottomY) {
+    ctx.font = `500 ${layout.headSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    for (const line of layout.bottomHeadLines) {
+      ctx.fillText(line, contentX, cursorY);
+      cursorY += layout.headLH;
+    }
+  }
+
+  if (layout.bottomLines.length > 0) {
+    ctx.font = `500 ${layout.bottomSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    for (const line of layout.bottomLines) {
+      if (cursorY + layout.bottomLH > maxBottomY) break;
+      ctx.fillText(line, contentX, cursorY);
+      cursorY += layout.bottomLH;
+    }
+  }
+}
+
+export async function renderCarouselSlide3(
+  canvas: HTMLCanvasElement,
+  draft: StudioDraft,
+  palette: PalettePreset
+) {
+  canvas.width = IG_WIDTH;
+  canvas.height = IG_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  await ensureStudioFonts();
+
+  const slide3Img = draft.thirdImageUrl || draft.secondaryImageUrl || draft.imageUrl;
+  const sameAsEarlier =
+    slide3Img === draft.imageUrl || slide3Img === draft.secondaryImageUrl;
+  const photoBottomY = await drawCarouselHeaderAndPhoto(
+    ctx,
+    slide3Img,
+    draft,
+    palette,
+    sameAsEarlier
+      ? {
+          x: Math.max(0.15, (draft.photoX ?? 0.5) - 0.12),
+          y: Math.min(0.85, (draft.photoY ?? 0.35) + 0.12),
+          zoom: Math.min(2, (draft.photoZoom || 1) * 1.26),
+        }
+      : undefined
+  );
+
+  const textScale = draft.textSizeScale || 1;
+  const offsetX = draft.textOffsetX || 0;
+  const offsetY = draft.textOffsetY || 0;
+  const contentX = NAWA_MARGIN + offsetX;
+  const maxContentW = IG_WIDTH - NAWA_MARGIN * 2;
+  const startY = photoBottomY + 42 + offsetY;
+  const maxBottomY = IG_HEIGHT - 88;
+  const availableH = Math.max(240, maxBottomY - startY);
+
+  const measureAndLayout = (fit: number) => {
+    const s = textScale * fit;
+    const headSize = Math.round(31 * s);
+    const headLH = Math.round(42 * s);
+    const bodySize = Math.round(28 * s);
+    const bodyLH = Math.round(39 * s);
+    const gap = Math.round(18 * s);
+
+    ctx.font = `500 ${headSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    const headLines = draft.bottomHeading.trim()
+      ? wrapTextLines(ctx, draft.bottomHeading.trim(), maxContentW, 2)
+      : [];
+
+    ctx.font = `500 ${bodySize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    const bodyLines = draft.bottomText.trim()
+      ? wrapTextLines(ctx, draft.bottomText.trim(), maxContentW, 14)
+      : [];
+
+    const totalH =
+      headLines.length * headLH +
+      (headLines.length > 0 && bodyLines.length > 0 ? gap : 0) +
+      bodyLines.length * bodyLH;
+
+    return { headSize, headLH, bodySize, bodyLH, gap, headLines, bodyLines, totalH };
+  };
+
+  let layout = measureAndLayout(1);
+  for (const fit of [0.92, 0.85, 0.78, 0.72, 0.66]) {
+    if (layout.totalH <= availableH) break;
+    layout = measureAndLayout(fit);
+  }
+
+  let cursorY = startY;
+  ctx.fillStyle = palette.slide2BodyText;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+
+  if (layout.headLines.length > 0) {
+    ctx.font = `500 ${layout.headSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    for (const line of layout.headLines) {
+      ctx.fillText(line, contentX, cursorY);
+      cursorY += layout.headLH;
+    }
+    cursorY += layout.gap;
+  }
+
+  ctx.font = `500 ${layout.bodySize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+  for (const line of layout.bodyLines) {
+    if (cursorY + layout.bodyLH > maxBottomY) break;
+    ctx.fillText(line, contentX, cursorY);
+    cursorY += layout.bodyLH;
+  }
+
+  ctx.save();
+  ctx.fillStyle = palette.slide2BodyText;
+  ctx.globalAlpha = 0.5;
+  ctx.font = `500 22px "NawaSwitzer", sans-serif`;
+  ctx.fillText("now I know with nawaknow", contentX, IG_HEIGHT - 58);
+  ctx.restore();
 }
 
 export async function renderReleaseSlide(
@@ -609,6 +854,14 @@ export async function renderReleaseSlide(
   const footerH = 186;
   const footerY = IG_HEIGHT - footerH;
 
+  // Bottom dark scrim so release lead text stays readable over any bright album artwork
+  const leadScrim = ctx.createLinearGradient(0, footerY - 480, 0, footerY);
+  leadScrim.addColorStop(0, "rgba(12, 15, 10, 0)");
+  leadScrim.addColorStop(0.45, "rgba(12, 15, 10, 0.62)");
+  leadScrim.addColorStop(1, "rgba(12, 15, 10, 0.9)");
+  ctx.fillStyle = leadScrim;
+  ctx.fillRect(0, footerY - 480, IG_WIDTH, 480);
+
   if (weeklyTemplate) {
     if (palette.primaryBg.toUpperCase() === "#74121D") {
       ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, IG_HEIGHT);
@@ -636,6 +889,771 @@ export async function renderReleaseSlide(
     lineHeight,
     8
   );
+}
+
+export async function renderEventSlide(
+  canvas: HTMLCanvasElement,
+  draft: StudioDraft,
+  palette: PalettePreset
+) {
+  canvas.width = IG_WIDTH;
+  canvas.height = IG_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  await ensureStudioFonts();
+
+  const textScale = draft.textSizeScale || 1;
+  const offsetX = draft.textOffsetX || 0;
+  const offsetY = draft.textOffsetY || 0;
+
+  const [img, weeklyTemplate] = await Promise.all([
+    loadCanvasImage(draft.imageUrl),
+    loadCanvasImage("/templates/weekly.png"),
+  ]);
+
+  if (draft.eventIsCover) {
+    // SLIDE 1 — COVER WEEKLY GIGS (Pinterest-inspired Swiss-editorial poster + framed photo window)
+    ctx.fillStyle = "#0C0F0A";
+    ctx.fillRect(0, 0, IG_WIDTH, IG_HEIGHT);
+
+    // Subtle editorial Swiss grid lines
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(247, 255, 247, 0.05)";
+    ctx.lineWidth = 1;
+    for (let gx = 76; gx < IG_WIDTH; gx += 116) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 128);
+      ctx.lineTo(gx, IG_HEIGHT - 132);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Top nawaknow header bar
+    const headerH = 128;
+    ctx.fillStyle = palette.slide2HeaderBg;
+    ctx.fillRect(0, 0, IG_WIDTH, headerH);
+    if (weeklyTemplate) {
+      if (palette.slide2HeaderText.toUpperCase() === "#F7FFF7") {
+        ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, headerH, 0, 0, IG_WIDTH, headerH);
+      } else {
+        drawTintedRegion(
+          ctx,
+          weeklyTemplate,
+          0,
+          0,
+          IG_WIDTH,
+          headerH,
+          0,
+          0,
+          IG_WIDTH,
+          headerH,
+          palette.slide2HeaderText
+        );
+      }
+    }
+
+    const x = 76 + offsetX;
+    const maxW = IG_WIDTH - 152;
+
+    // Top edition pill + right monospace tag
+    const pillText = "PROGRAM MINGGUAN";
+    ctx.font = `700 20px "NawaApfel", "NawaSwitzer", sans-serif`;
+    const pillW = ctx.measureText(pillText).width + 32;
+    const pillY = 166 + offsetY;
+    ctx.fillStyle = palette.reelsBoxBg;
+    ctx.beginPath();
+    ctx.roundRect(x, pillY, pillW, 40, 6);
+    ctx.fill();
+    ctx.fillStyle = palette.reelsBoxText;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(pillText, x + 16, pillY + 21);
+
+    ctx.save();
+    ctx.fillStyle = "rgba(247, 255, 247, 0.55)";
+    ctx.font = `500 20px "NawaSwitzer", sans-serif`;
+    ctx.textAlign = "right";
+    ctx.fillText("LIVE MUSIC & GIGS", IG_WIDTH - 76, pillY + 21);
+    ctx.restore();
+
+    // Giant stacked editorial title
+    const rawTitle = (draft.eventCoverHeadline?.trim() || "WEEKLY\nGIGS!").toUpperCase();
+    const explicitLines = rawTitle.includes("\n")
+      ? rawTitle.split("\n").map((l) => l.trim()).filter(Boolean)
+      : rawTitle === "WEEKLY GIGS!"
+        ? ["WEEKLY", "GIGS!"]
+        : wrapTextLines(ctx, rawTitle, maxW, 2);
+
+    const titleSize = Math.round((explicitLines.length <= 2 ? 114 : 88) * textScale);
+    const titleLH = Math.round(titleSize * 0.96);
+    ctx.font = `800 ${titleSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+
+    let ty = pillY + 62;
+    explicitLines.forEach((line, idx) => {
+      ctx.fillStyle = idx === explicitLines.length - 1 ? palette.reelsBoxBg : "#F7FFF7";
+      ctx.fillText(line, x, ty, maxW);
+      ty += titleLH;
+    });
+
+    // Hairline divider + Subtitle
+    const ruleY = ty + 18;
+    ctx.fillStyle = "rgba(247, 255, 247, 0.22)";
+    ctx.fillRect(x, ruleY, maxW, 2);
+
+    const coverSub =
+      draft.eventCoverSubtitle?.trim() ||
+      "AGENDA KONSER & PANGGUNG PILIHAN MINGGU INI";
+    ctx.fillStyle = "rgba(247, 255, 247, 0.88)";
+    ctx.font = `500 ${Math.round(27 * textScale)}px "NawaSwitzer", sans-serif`;
+    const subLines = wrapTextLines(ctx, coverSub, maxW, 2);
+    let subEndY = ruleY + 22;
+    subLines.forEach((line, i) => {
+      const ly = ruleY + 22 + i * Math.round(36 * textScale);
+      ctx.fillText(line, x, ly);
+      subEndY = ly + Math.round(36 * textScale);
+    });
+
+    // Framed Hero Photo Window in lower half
+    const footerH = 124;
+    const footerY = IG_HEIGHT - footerH;
+    const frameY = Math.max(subEndY + 24, 580);
+    const frameH = Math.max(260, footerY - frameY - 36);
+
+    ctx.fillStyle = "#161813";
+    ctx.beginPath();
+    ctx.roundRect(76, frameY, maxW, frameH, 16);
+    ctx.fill();
+
+    if (img) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(76, frameY, maxW, frameH, 16);
+      ctx.clip();
+      drawCoverImage(
+        ctx,
+        img,
+        76,
+        frameY,
+        maxW,
+        frameH,
+        draft.photoX,
+        draft.photoY,
+        draft.photoZoom
+      );
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.fillStyle = "rgba(247, 255, 247, 0.08)";
+      ctx.font = `700 28px "NawaApfel", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("UPLOAD FOTO PANGGUNG / POSTER UTAMA", IG_WIDTH / 2, frameY + frameH / 2);
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(247, 255, 247, 0.16)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(76, frameY, maxW, frameH, 16);
+    ctx.stroke();
+    ctx.restore();
+
+    // Bottom editorial footer strip
+    ctx.fillStyle = palette.primaryBg;
+    ctx.fillRect(0, footerY, IG_WIDTH, footerH);
+
+    ctx.fillStyle = palette.primaryText;
+    ctx.font = `500 23px "NawaSwitzer", sans-serif`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("now I know with nawaknow", 76, footerY + footerH / 2);
+
+    ctx.font = `800 28px "NawaApfel", "NawaSwitzer", sans-serif`;
+    ctx.textAlign = "right";
+    ctx.fillText("GESER →", IG_WIDTH - 76, footerY + footerH / 2 + 1);
+    return;
+  }
+
+  // SLIDE 2..N — EVENT CARD (clean framed poster + structured info panel)
+  ctx.fillStyle = palette.slide2BodyBg;
+  ctx.fillRect(0, 0, IG_WIDTH, IG_HEIGHT);
+
+  const headerH = 128;
+  ctx.fillStyle = palette.slide2HeaderBg;
+  ctx.fillRect(0, 0, IG_WIDTH, headerH);
+
+  if (weeklyTemplate) {
+    if (palette.slide2HeaderText.toUpperCase() === "#F7FFF7") {
+      ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, headerH, 0, 0, IG_WIDTH, headerH);
+    } else {
+      drawTintedRegion(
+        ctx,
+        weeklyTemplate,
+        0,
+        0,
+        IG_WIDTH,
+        headerH,
+        0,
+        0,
+        IG_WIDTH,
+        headerH,
+        palette.slide2HeaderText
+      );
+    }
+  }
+
+  // Framed Event Poster (does NOT get covered by text)
+  const posterX = 76;
+  const posterY = 158;
+  const posterW = IG_WIDTH - posterX * 2;
+  const posterH = 620;
+
+  ctx.fillStyle = "#161813";
+  ctx.beginPath();
+  ctx.roundRect(posterX, posterY, posterW, posterH, 16);
+  ctx.fill();
+
+  if (img) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(posterX, posterY, posterW, posterH, 16);
+    ctx.clip();
+    drawCoverImage(
+      ctx,
+      img,
+      posterX,
+      posterY,
+      posterW,
+      posterH,
+      draft.photoX,
+      draft.photoY,
+      draft.photoZoom
+    );
+    ctx.restore();
+  }
+
+  const footerH = 112;
+  const footerY = IG_HEIGHT - footerH;
+  const infoStartY = posterY + posterH + 34 + offsetY;
+  const x = 76 + offsetX;
+  const maxW = IG_WIDTH - 152;
+  const maxInfoY = footerY - 24;
+
+  const badgeText = (
+    draft.eventDateCity?.trim() || "SAB, 19 DES • JAKARTA"
+  ).toUpperCase();
+  const titleText =
+    draft.eventTitle?.trim() || draft.coverHeadline.trim() || "Nama Event Musik";
+  const metaText = draft.eventMeta?.trim() || "Venue • HTM • Lineup Artis";
+
+  // Pill badge Date & City
+  const badgeH = Math.round(42 * textScale);
+  const badgeFontSize = Math.round(21 * textScale);
+  ctx.font = `700 ${badgeFontSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+  const badgePadX = Math.round(18 * textScale);
+  const badgeW = Math.min(maxW, ctx.measureText(badgeText).width + badgePadX * 2);
+
+  ctx.fillStyle = palette.reelsBoxBg;
+  ctx.beginPath();
+  ctx.roundRect(x, infoStartY, badgeW, badgeH, 6);
+  ctx.fill();
+
+  ctx.fillStyle = palette.reelsBoxText;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(badgeText, x + badgePadX, infoStartY + badgeH / 2 + 1, maxW - badgePadX * 2);
+
+  let cursorY = infoStartY + badgeH + Math.round(18 * textScale);
+
+  // Event Title
+  let titleSize = Math.round(46 * textScale);
+  let titleLH = Math.round(54 * textScale);
+  let titleLines: string[] = [];
+  for (const base of [46, 40, 34]) {
+    titleSize = Math.round(base * textScale);
+    titleLH = Math.round(titleSize * 1.16);
+    ctx.font = `700 ${titleSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    titleLines = wrapTextLines(ctx, titleText, maxW, 2);
+    if (cursorY + titleLines.length * titleLH <= maxInfoY - 60) break;
+  }
+
+  ctx.fillStyle = palette.slide2BodyText;
+  ctx.textBaseline = "top";
+  for (const line of titleLines) {
+    if (cursorY + titleLH > maxInfoY) break;
+    ctx.fillText(line, x, cursorY);
+    cursorY += titleLH;
+  }
+
+  cursorY += Math.round(12 * textScale);
+
+  // Venue / HTM / Lineup
+  const metaSize = Math.round(26 * textScale);
+  const metaLH = Math.round(35 * textScale);
+  ctx.save();
+  ctx.fillStyle = palette.slide2BodyText;
+  ctx.globalAlpha = 0.85;
+  ctx.font = `500 ${metaSize}px "NawaSwitzer", sans-serif`;
+  const metaLines = wrapTextLines(ctx, metaText, maxW, 3);
+  for (const line of metaLines) {
+    if (cursorY + metaLH > maxInfoY) break;
+    ctx.fillText(line, x, cursorY);
+    cursorY += metaLH;
+  }
+  ctx.restore();
+
+  // Clean bottom bar
+  ctx.fillStyle = palette.primaryBg;
+  ctx.fillRect(0, footerY, IG_WIDTH, footerH);
+
+  ctx.fillStyle = palette.primaryText;
+  ctx.font = `500 22px "NawaSwitzer", sans-serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(
+    draft.eventBlurb?.trim() || "Agenda konser & gigs pilihan minggu ini • now I know with nawaknow",
+    76,
+    footerY + footerH / 2,
+    620
+  );
+
+  ctx.font = `800 32px "NawaApfel", "NawaSwitzer", sans-serif`;
+  ctx.textAlign = "right";
+  ctx.fillText("WEEKLY GIGS!", IG_WIDTH - 76, footerY + footerH / 2 + 1);
+}
+
+export async function renderQuoteSlide(
+  canvas: HTMLCanvasElement,
+  draft: StudioDraft,
+  palette: PalettePreset
+) {
+  const isStory = (draft.quoteAspect ?? "story") === "story";
+  const targetH = isStory ? REELS_HEIGHT : IG_HEIGHT;
+  canvas.width = IG_WIDTH;
+  canvas.height = targetH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  await ensureStudioFonts();
+
+  ctx.fillStyle = "#0C0F0A";
+  ctx.fillRect(0, 0, IG_WIDTH, targetH);
+
+  const [img, weeklyTemplate] = await Promise.all([
+    loadCanvasImage(draft.imageUrl),
+    loadCanvasImage("/templates/weekly.png"),
+  ]);
+
+  if (img) {
+    drawCoverImage(
+      ctx,
+      img,
+      0,
+      0,
+      IG_WIDTH,
+      targetH,
+      draft.photoX,
+      draft.photoY,
+      draft.photoZoom
+    );
+    const scrim = ctx.createLinearGradient(0, 0, 0, targetH);
+    scrim.addColorStop(0, "rgba(12, 15, 10, 0.65)");
+    scrim.addColorStop(0.5, "rgba(12, 15, 10, 0.72)");
+    scrim.addColorStop(1, "rgba(12, 15, 10, 0.94)");
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 0, IG_WIDTH, targetH);
+  } else {
+    ctx.save();
+    ctx.strokeStyle = "rgba(247, 255, 247, 0.05)";
+    ctx.lineWidth = 1;
+    for (let gx = 80; gx < IG_WIDTH; gx += 116) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 128);
+      ctx.lineTo(gx, targetH - 112);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Top nawaknow header bar
+  const headerH = isStory ? 128 : NAWA_HIDDEN_AREA;
+  ctx.fillStyle = palette.slide2HeaderBg;
+  ctx.fillRect(0, 0, IG_WIDTH, headerH);
+  if (weeklyTemplate) {
+    const barOffsetY = Math.round((headerH - 128) / 2);
+    if (palette.slide2HeaderText.toUpperCase() === "#F7FFF7") {
+      ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, 128, 0, barOffsetY, IG_WIDTH, 128);
+    } else {
+      drawTintedRegion(
+        ctx,
+        weeklyTemplate,
+        0,
+        0,
+        IG_WIDTH,
+        128,
+        0,
+        barOffsetY,
+        IG_WIDTH,
+        128,
+        palette.slide2HeaderText
+      );
+    }
+  }
+
+  const textScale = draft.textSizeScale || 1;
+  const offsetX = draft.textOffsetX || 0;
+  const offsetY = draft.textOffsetY || 0;
+  const x = NAWA_MARGIN + offsetX;
+  const maxW = IG_WIDTH - NAWA_MARGIN * 2;
+  const footerH = isStory ? 160 : NAWA_HIDDEN_AREA;
+  const footerY = targetH - footerH;
+  const topStart = isStory ? 280 : 210;
+
+  // Giant quotation mark
+  ctx.fillStyle = palette.reelsBoxBg;
+  ctx.font = `800 ${Math.round(136 * textScale)}px "NawaApfel", sans-serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText("“", x - 6, topStart + offsetY);
+
+  // Auto-fit Quote text
+  const rawQuote =
+    draft.quoteText?.trim() ||
+    draft.coverHeadline.trim() ||
+    "Musik adalah cara paling jujur buat ngomongin hal yang nggak bisa dijelasin kata-kata.";
+
+  const quoteStartY = topStart + 115;
+  let quoteSize = Math.round(58 * textScale);
+  let quoteLH = Math.round(quoteSize * 1.24);
+  let quoteLines: string[] = [];
+  for (const base of [58, 50, 44, 38, 32]) {
+    quoteSize = Math.round(base * textScale);
+    quoteLH = Math.round(quoteSize * 1.24);
+    ctx.font = `600 ${quoteSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    quoteLines = wrapTextLines(ctx, rawQuote, maxW, isStory ? 10 : 8);
+    if (quoteLines.length * quoteLH <= footerY - quoteStartY - 240) break;
+  }
+
+  ctx.fillStyle = "#F7FFF7";
+  let cy = quoteStartY + offsetY;
+  for (const line of quoteLines) {
+    if (cy + quoteLH > footerY - 220) break;
+    ctx.fillText(line, x, cy);
+    cy += quoteLH;
+  }
+
+  // Divider + Author & Context
+  const ruleY = Math.max(cy + 40, footerY - (isStory ? 240 : 170));
+  ctx.fillStyle = palette.reelsBoxBg;
+  ctx.fillRect(x, ruleY, 72, 5);
+
+  const author = (draft.quoteAuthor?.trim() || "Nama Artis").toUpperCase();
+  const context = draft.quoteContext?.trim() || "Wawancara Eksklusif • Nawaknow";
+
+  ctx.fillStyle = "#F7FFF7";
+  ctx.font = `700 ${Math.round(30 * textScale)}px "NawaApfel", "NawaSwitzer", sans-serif`;
+  ctx.fillText(author, x, ruleY + 24, maxW);
+
+  ctx.save();
+  ctx.fillStyle = "#F7FFF7";
+  ctx.globalAlpha = 0.72;
+  ctx.font = `400 ${Math.round(24 * textScale)}px "NawaSwitzer", sans-serif`;
+  ctx.fillText(context, x, ruleY + 64, maxW);
+  ctx.restore();
+
+  // Footer strip
+  ctx.fillStyle = palette.primaryBg;
+  ctx.fillRect(0, footerY, IG_WIDTH, footerH);
+
+  ctx.fillStyle = palette.primaryText;
+  ctx.font = `500 22px "NawaSwitzer", sans-serif`;
+  ctx.textBaseline = "middle";
+  ctx.fillText("now I know with nawaknow", x, footerY + footerH / 2);
+
+  ctx.font = `800 22px "NawaApfel", "NawaSwitzer", sans-serif`;
+  ctx.textAlign = "right";
+  ctx.fillText("@nawaknow", IG_WIDTH - NAWA_MARGIN, footerY + footerH / 2 + 1);
+}
+
+function drawSubtleGrain(ctx: CanvasRenderingContext2D, width: number, height: number) {
+  const tileSize = 96;
+  const tile = document.createElement("canvas");
+  tile.width = tileSize;
+  tile.height = tileSize;
+  const tctx = tile.getContext("2d");
+  if (!tctx) return;
+
+  const imgData = tctx.createImageData(tileSize, tileSize);
+  const data = imgData.data;
+  let seed = 1337;
+  for (let i = 0; i < data.length; i += 4) {
+    seed = (seed * 16807) % 2147483647;
+    const v = seed & 255;
+    data[i] = v;
+    data[i + 1] = v;
+    data[i + 2] = v;
+    data[i + 3] = 10; // ~4% subtle tactile film grain
+  }
+  tctx.putImageData(imgData, 0, 0);
+
+  const pattern = ctx.createPattern(tile, "repeat");
+  if (!pattern) return;
+  ctx.save();
+  ctx.fillStyle = pattern;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+}
+
+export async function renderChartSlide(
+  canvas: HTMLCanvasElement,
+  draft: StudioDraft,
+  palette: PalettePreset
+) {
+  await ensureStudioFonts();
+  canvas.width = IG_WIDTH;
+  canvas.height = IG_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const entries = (draft.chartEntries || []).slice(0, 5);
+  const headerBg = palette.slide2HeaderBg;
+  const headerText = palette.slide2HeaderText;
+  const bodyBg = palette.slide2BodyBg;
+  const bodyText = palette.slide2BodyText;
+  const rankColor = getSafeGuidelineAccent(
+    bodyBg,
+    bodyBg.toUpperCase() === "#F7FFF7" && headerBg.toUpperCase() !== "#F7FFF7"
+      ? headerBg
+      : palette.reelsBoxBg,
+    headerBg
+  );
+  const headerAccent = getSafeGuidelineAccent(
+    headerBg,
+    palette.reelsBoxBg,
+    headerText
+  );
+
+  const padX = NAWA_MARGIN;
+  const contentW = IG_WIDTH - padX * 2;
+  const topBarH = NAWA_HIDDEN_AREA;
+  const headerH = 472;
+  const textScale = draft.textSizeScale || 1;
+
+  // Load official Nawaknow header logo + all 5 artworks in parallel
+  const [weeklyTemplate, ...artworks] = await Promise.all([
+    loadCanvasImage("/templates/weekly.png"),
+    ...entries.map((entry) =>
+      entry.imageUrl ? loadCanvasImage(entry.imageUrl) : Promise.resolve(null)
+    ),
+  ]);
+
+  // 1. Solid Color-Block Split (Header + Editorial Body)
+  ctx.fillStyle = headerBg;
+  ctx.fillRect(0, 0, IG_WIDTH, headerH);
+
+  ctx.fillStyle = bodyBg;
+  ctx.fillRect(0, headerH, IG_WIDTH, IG_HEIGHT - headerH);
+
+  // Official Nawaknow Logo Bar inside 4:5 Top Hidden Area (0..135px)
+  if (weeklyTemplate) {
+    if (headerText.toUpperCase() === "#F7FFF7") {
+      ctx.drawImage(weeklyTemplate, 0, 0, IG_WIDTH, 128, 0, 3, IG_WIDTH, 128);
+    } else {
+      drawTintedRegion(
+        ctx,
+        weeklyTemplate,
+        0,
+        0,
+        IG_WIDTH,
+        128,
+        0,
+        3,
+        IG_WIDTH,
+        128,
+        headerText
+      );
+    }
+  }
+
+  const heroArtSize = 316;
+  const heroArtX = IG_WIDTH - padX - heroArtSize;
+  const heroArtY = headerH - heroArtSize + 44; // overlaps 44px into editorial body
+
+  // Oversized Outline "01" Graphic Peeking Boldly Above & Left of Hero Cover
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, topBarH, IG_WIDTH, headerH - topBarH);
+  ctx.clip();
+  ctx.font = `800 330px "NawaApfel", "NawaSwitzer", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = headerText;
+  ctx.globalAlpha = 0.36;
+  ctx.strokeText("01", heroArtX - 10, topBarH - 34);
+  ctx.restore();
+
+  // Clean flat editorial cutout frame (no heavy drop shadow per Guideline p. 21)
+  ctx.fillStyle = bodyBg;
+  ctx.fillRect(heroArtX - 6, heroArtY - 6, heroArtSize + 12, heroArtSize + 12);
+
+  if (artworks[0]) {
+    drawCoverImage(ctx, artworks[0], heroArtX, heroArtY, heroArtSize, heroArtSize);
+  } else {
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.fillRect(heroArtX, heroArtY, heroArtSize, heroArtSize);
+  }
+
+  // Left Header: Big Confident Chart Title + Date
+  const leftMaxW = heroArtX - padX - 42;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+
+  const dateLabel = (
+    draft.chartSubtitle?.trim() ||
+    new Date().toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    })
+  ).toUpperCase();
+
+  ctx.fillStyle = headerAccent;
+  ctx.font = `700 17px "NawaSwitzer", sans-serif`;
+  ctx.fillText(dateLabel, padX, topBarH + 26, leftMaxW);
+
+  const chartHeadline = (
+    draft.chartTitle?.trim() || "TOP 5 LAGU INDONESIA"
+  ).toUpperCase();
+  const headSize = Math.round(68 * Math.min(1.06, Math.max(0.84, textScale)));
+  ctx.fillStyle = headerText;
+  ctx.font = `800 ${headSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+  const headLines = wrapTextLines(ctx, chartHeadline, leftMaxW).slice(0, 3);
+  const lineH = Math.round(headSize * 1.03);
+  let hy = topBarH + 60;
+  for (const line of headLines) {
+    ctx.fillText(line, padX, hy, leftMaxW);
+    hy += lineH;
+  }
+
+  ctx.fillStyle = headerAccent;
+  ctx.fillRect(padX, Math.min(headerH - 36, hy + 20), 72, 6);
+
+  // 2. Clean Ranked List (#01 - #05) All Together on Editorial Paper
+  const listTop = headerH + 54;
+  const footerY = IG_HEIGHT - 82;
+  const rowH = Math.floor((footerY - listTop - 10) / 5);
+
+  for (let i = 0; i < 5; i++) {
+    const entry = entries[i];
+    const ry = listTop + i * rowH;
+
+    if (i === 0) {
+      // Subtle highlight band + bold left accent bar so #1 pops immediately
+      ctx.save();
+      ctx.fillStyle = bodyText;
+      ctx.globalAlpha = 0.055;
+      ctx.fillRect(padX, ry + 4, contentW, rowH - 8);
+      ctx.restore();
+      ctx.fillStyle = rankColor;
+      ctx.fillRect(padX, ry + 4, 6, rowH - 8);
+    } else {
+      ctx.save();
+      ctx.fillStyle = bodyText;
+      ctx.globalAlpha = 0.14;
+      ctx.fillRect(padX, ry, contentW, 1);
+      ctx.restore();
+    }
+    if (!entry) continue;
+
+    // Rank Number (01..05)
+    ctx.fillStyle = i === 0 ? rankColor : bodyText;
+    ctx.font = `800 ${i === 0 ? 48 : 44}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`0${i + 1}`, padX + (i === 0 ? 18 : 4), ry + rowH / 2 + 2);
+
+    // Crisp Square Album Cover (96x96) with 1px hairline border
+    const thumbSize = 96;
+    const thumbX = padX + 94;
+    const thumbY = ry + (rowH - thumbSize) / 2;
+    const img = artworks[i];
+    if (img) {
+      drawCoverImage(ctx, img, thumbX, thumbY, thumbSize, thumbSize);
+    } else {
+      ctx.save();
+      ctx.fillStyle = bodyText;
+      ctx.globalAlpha = 0.08;
+      ctx.fillRect(thumbX, thumbY, thumbSize, thumbSize);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.strokeStyle = bodyText;
+    ctx.globalAlpha = 0.14;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(thumbX + 0.5, thumbY + 0.5, thumbSize - 1, thumbSize - 1);
+    ctx.restore();
+
+    // Track & Artist (Auto-wrap up to 2 lines without horizontal squashing)
+    const tx = thumbX + thumbSize + 24;
+    const maxTitleW = padX + contentW - tx - 12;
+    const trackText = entry.track || "Judul Lagu";
+
+    ctx.fillStyle = bodyText;
+    ctx.textBaseline = "top";
+    const baseSize = i === 0 ? 34 : 31;
+    ctx.font = `700 ${baseSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    const fitsSingleLine = ctx.measureText(trackText).width <= maxTitleW;
+    const trackSize = fitsSingleLine ? baseSize : 27;
+    const trackLineH = fitsSingleLine ? baseSize + 4 : 30;
+    ctx.font = `700 ${trackSize}px "NawaApfel", "NawaSwitzer", sans-serif`;
+    const trackLines = fitsSingleLine
+      ? [trackText]
+      : wrapTextLines(ctx, trackText, maxTitleW).slice(0, 2);
+    const blockH = trackLines.length * trackLineH + 26;
+    let ty = ry + Math.max(10, (rowH - blockH) / 2);
+
+    for (const line of trackLines) {
+      ctx.fillText(line, tx, ty);
+      ty += trackLineH;
+    }
+
+    ctx.save();
+    ctx.fillStyle = bodyText;
+    ctx.globalAlpha = 0.65;
+    ctx.font = `400 22px "NawaSwitzer", sans-serif`;
+    ctx.fillText(entry.artist || "Nama Artis", tx, ty + 3, maxTitleW);
+    ctx.restore();
+  }
+
+  // 3. Minimal Editorial Footer with Single Official Slogan
+  ctx.save();
+  ctx.fillStyle = bodyText;
+  ctx.globalAlpha = 0.16;
+  ctx.fillRect(padX, footerY, contentW, 1);
+  ctx.restore();
+
+  ctx.save();
+  ctx.fillStyle = bodyText;
+  ctx.globalAlpha = 0.72;
+  ctx.font = `600 19px "NawaSwitzer", sans-serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText("now I know with nawaknow", padX, footerY + 42);
+
+  ctx.globalAlpha = 1;
+  ctx.font = `800 19px "NawaApfel", "NawaSwitzer", sans-serif`;
+  ctx.textAlign = "right";
+  ctx.fillText("@nawaknow", IG_WIDTH - padX, footerY + 42);
+  ctx.restore();
+
+  // 4. Subtle Tactile Film/Paper Grain
+  drawSubtleGrain(ctx, IG_WIDTH, IG_HEIGHT);
 }
 
 export function drawReelsHookOverlay(

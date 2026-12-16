@@ -45,21 +45,26 @@ export default function ContactPage() {
         channels below.
       </p>
 
-      <ul className="space-y-4 rounded-xl border bg-card p-6">
+      <ul className="divide-y divide-border border-y border-border font-sans">
         {contactLinks.map((item) => (
-          <li key={item.label}>
-            <p className="text-sm font-medium text-foreground">{item.label}</p>
+          <li
+            key={item.label}
+            className="flex flex-col justify-between gap-1 py-4 sm:flex-row sm:items-center"
+          >
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              {item.label}
+            </p>
             {item.href ? (
               <a
                 href={item.href}
                 target={item.href.startsWith("mailto:") ? undefined : "_blank"}
                 rel={item.href.startsWith("mailto:") ? undefined : "noopener noreferrer"}
-                className="text-sm text-muted-foreground transition-colors hover:text-primary"
+                className="text-sm font-medium text-foreground underline underline-offset-4 transition-colors hover:text-primary"
               >
                 {item.value}
               </a>
             ) : (
-              <p className="text-sm text-muted-foreground">{item.value}</p>
+              <p className="text-sm font-medium text-foreground">{item.value}</p>
             )}
           </li>
         ))}

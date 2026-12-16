@@ -82,18 +82,25 @@ export function ArticleBody({ post }: ArticleBodyProps) {
   return (
     <div className="space-y-8">
       <div className="max-w-none font-serif">
-        {post.body.map((paragraph, index) => (
-          <p
-            key={index}
-            className="mb-5 text-base leading-relaxed text-foreground last:mb-0 sm:text-[1.125rem] sm:leading-8"
-          >
-            {renderParagraphWithLinks(paragraph)}
-          </p>
-        ))}
+        {post.body.map((paragraph, index) => {
+          const isLead = index === 0 && /^[A-Za-zÀ-ÿ]/.test(paragraph.trim());
+          return (
+            <p
+              key={index}
+              className={
+                isLead
+                  ? "mb-6 text-[1.0625rem] leading-[1.75] text-foreground sm:text-[1.1875rem] sm:leading-[1.75] sm:first-letter:float-left sm:first-letter:mr-3 sm:first-letter:mt-1 sm:first-letter:font-heading sm:first-letter:text-5xl sm:first-letter:font-bold sm:first-letter:leading-[0.86] sm:first-letter:text-primary"
+                  : "mb-5 text-base leading-[1.78] text-foreground/90 last:mb-0 sm:text-[1.0625rem] sm:leading-[1.82]"
+              }
+            >
+              {renderParagraphWithLinks(paragraph)}
+            </p>
+          );
+        })}
       </div>
 
       {media ? (
-        <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="overflow-hidden border border-border bg-card">
           {media.type === "youtube" ? (
             <div className="aspect-video w-full">
               <iframe

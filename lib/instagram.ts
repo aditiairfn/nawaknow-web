@@ -23,19 +23,38 @@ function getIgCredentials(): { igUserId: string; accessToken: string } {
   return { igUserId, accessToken };
 }
 
-function getFbPageCredentials(): { pageId: string; accessToken: string } {
+async function getFbPageCredentials(): Promise<{
+  pageId: string;
+  accessToken: string;
+}> {
   const pageId = process.env.FB_PAGE_ID?.trim();
-  const accessToken =
+  const rawToken =
     process.env.FB_PAGE_ACCESS_TOKEN?.trim() ||
     process.env.IG_ACCESS_TOKEN?.trim();
 
-  if (!pageId || !accessToken) {
+  if (!pageId || !rawToken) {
     throw new Error(
       "FB_PAGE_ID and FB_PAGE_ACCESS_TOKEN (or IG_ACCESS_TOKEN) must be configured."
     );
   }
 
-  return { pageId, accessToken };
+  // If rawToken is a User Access Token, exchange it automatically for the Page Access Token
+  try {
+    const res = await fetch(
+      `${GRAPH_BASE}/${pageId}?fields=access_token&access_token=${encodeURIComponent(rawToken)}`,
+      { cache: "no-store" }
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { access_token?: string };
+      if (data.access_token) {
+        return { pageId, accessToken: data.access_token };
+      }
+    }
+  } catch {
+    // Fallback to rawToken if already a Page Access Token
+  }
+
+  return { pageId, accessToken: rawToken };
 }
 
 async function graphPost<T extends GraphErrorPayload>(
@@ -218,7 +237,7 @@ export async function publishFacebookPageImage(input: {
   imageUrl: string;
   caption?: string;
 }): Promise<{ postId: string }> {
-  const { pageId, accessToken } = getFbPageCredentials();
+  const { pageId, accessToken } = await getFbPageCredentials();
   const res = await graphPost<{ id: string; post_id?: string } & GraphErrorPayload>(
     `/${pageId}/photos`,
     {
@@ -234,7 +253,7 @@ export async function publishFacebookPageCarousel(input: {
   imageUrls: string[];
   caption?: string;
 }): Promise<{ postId: string }> {
-  const { pageId, accessToken } = getFbPageCredentials();
+  const { pageId, accessToken } = await getFbPageCredentials();
   const attachedParams: Record<string, string> = {
     ...(input.caption ? { message: input.caption } : {}),
     access_token: accessToken,
@@ -265,7 +284,7 @@ export async function publishFacebookPageVideo(input: {
   videoUrl: string;
   caption?: string;
 }): Promise<{ postId: string }> {
-  const { pageId, accessToken } = getFbPageCredentials();
+  const { pageId, accessToken } = await getFbPageCredentials();
   const res = await graphPost<{ id: string } & GraphErrorPayload>(
     `/${pageId}/videos`,
     {

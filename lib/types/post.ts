@@ -16,6 +16,7 @@ export type Post = {
 export type PostDetail = Post & {
   body: string[];
   readMinutes: number;
+  mediaUrl?: string;
 };
 
 export type Comment = {

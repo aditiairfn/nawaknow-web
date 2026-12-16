@@ -1,24 +1,41 @@
 import { HybridAdBanner } from "@/components/ads/hybrid-ad-banner";
 import { ArticleGrid } from "@/components/home/article-grid";
 import { FeaturedHero } from "@/components/home/featured-hero";
+import { GigsStrip } from "@/components/home/gigs-strip";
+import { NewsTicker } from "@/components/home/news-ticker";
+import { ReleasesShowcase } from "@/components/home/releases-showcase";
 import { Sidebar } from "@/components/home/sidebar";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
+import { getPublicTop5Chart } from "@/lib/chart";
 import { getSheetPosts } from "@/lib/music-feed";
 
 export const revalidate = 60;
 
 export default async function Home() {
-  const sheetPosts = await getSheetPosts();
+  const [sheetPosts, chart] = await Promise.all([
+    getSheetPosts(),
+    getPublicTop5Chart(),
+  ]);
+  const tickerPosts = sheetPosts.slice(0, 6);
   const featured = sheetPosts[0] ?? null;
-  const posts = sheetPosts.slice(1, 13);
+  const subLeads = sheetPosts.slice(1, 4);
+  const releasesPosts = sheetPosts
+    .filter((p) => p.category.trim().toLowerCase() === "releases")
+    .slice(0, 4);
+  const gigsPosts = sheetPosts
+    .filter((p) => p.category.trim().toLowerCase() === "gigs")
+    .slice(0, 3);
+  const archivePosts = sheetPosts.slice(4);
   const trending = sheetPosts.slice(0, 5);
 
   return (
     <>
       <SiteHeader />
       <main className="flex-1">
-        {featured ? <FeaturedHero post={featured} /> : null}
+        <NewsTicker posts={tickerPosts} />
+        {featured ? <FeaturedHero post={featured} subLeads={subLeads} /> : null}
+
         <div className="mx-auto max-w-7xl px-4 pt-6">
           <HybridAdBanner
             placement="home"
@@ -26,9 +43,22 @@ export default async function Home() {
             adsenseFormat="horizontal"
           />
         </div>
-        <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:gap-8 sm:py-10 lg:grid-cols-3">
-          <ArticleGrid posts={posts} className="lg:col-span-2" />
-          <Sidebar trending={trending} />
+
+        <ReleasesShowcase posts={releasesPosts} />
+        <GigsStrip posts={gigsPosts} />
+
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-8 sm:py-12 lg:grid-cols-3 lg:gap-10">
+          <ArticleGrid
+            posts={archivePosts.length > 0 ? archivePosts : sheetPosts.slice(1)}
+            pageSize={8}
+            showCategoryFilter
+            className="lg:col-span-2"
+          />
+          <Sidebar
+            trending={trending}
+            chartEntries={chart.entries}
+            chartSourceLabel={chart.sourceLabel}
+          />
         </div>
       </main>
       <SiteFooter />

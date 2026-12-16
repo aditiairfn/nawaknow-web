@@ -1,7 +1,6 @@
 import Link from "next/link";
 
 import { ImagePlaceholder } from "@/components/home/image-placeholder";
-import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
 import { postHref } from "@/lib/post-url";
 import type { Post } from "@/lib/types/post";
@@ -9,36 +8,85 @@ import { cn } from "@/lib/utils";
 
 type ArticleCardProps = {
   post: Post;
+  variant?: "grid" | "list";
   className?: string;
 };
 
-export function ArticleCard({ post, className }: ArticleCardProps) {
+export function ArticleCard({
+  post,
+  variant = "grid",
+  className,
+}: ArticleCardProps) {
+  if (variant === "list") {
+    return (
+      <Link
+        href={postHref(post.slug)}
+        className={cn(
+          "group flex flex-row items-start gap-4 border-b border-border/70 pb-5 transition-colors last:border-b-0 sm:gap-6",
+          className
+        )}
+      >
+        <div className="w-24 shrink-0 overflow-hidden bg-muted sm:w-40">
+          <ImagePlaceholder
+            aspectRatio="square"
+            src={post.imageUrl}
+            alt={post.title}
+            className="rounded-none border-0 transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.14em]">
+            <span className="text-primary">{post.category}</span>
+            <span className="text-muted-foreground">·</span>
+            <span className="font-normal text-muted-foreground">
+              {formatDate(post.publishedAt)}
+            </span>
+          </div>
+          <h2 className="line-clamp-2 font-heading text-lg font-semibold leading-snug tracking-tight transition-colors group-hover:text-primary sm:text-xl">
+            {post.title}
+          </h2>
+          <p className="hidden line-clamp-2 text-sm leading-relaxed text-muted-foreground sm:block">
+            {post.excerpt}
+          </p>
+          <p className="pt-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+            {post.author}
+          </p>
+        </div>
+      </Link>
+    );
+  }
+
   return (
     <Link
       href={postHref(post.slug)}
       className={cn(
-        "group flex flex-row items-start gap-3.5 rounded-xl border bg-card p-3 transition-colors hover:border-primary/50 hover:bg-muted/50 sm:gap-6 sm:p-4",
+        "group flex h-full flex-col border-b border-border/70 pb-5 transition-colors",
         className
       )}
     >
-      <ImagePlaceholder
-        aspectRatio="square"
-        src={post.imageUrl}
-        alt={post.title}
-        className="w-24 shrink-0 sm:w-40 md:w-44"
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:gap-2">
-        <Badge variant="secondary" className="w-fit text-[10px] sm:text-xs">
-          {post.category}
-        </Badge>
-        <h2 className="font-heading text-base font-semibold leading-snug transition-colors group-hover:text-primary sm:text-xl">
+      <div className="mb-3.5 overflow-hidden bg-muted">
+        <ImagePlaceholder
+          aspectRatio="video"
+          src={post.imageUrl}
+          alt={post.title}
+          className="rounded-none border-0 transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+        />
+      </div>
+      <div className="flex flex-1 flex-col gap-2">
+        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.14em]">
+          <span className="text-primary">{post.category}</span>
+          <span className="font-normal text-muted-foreground">
+            {formatDate(post.publishedAt)}
+          </span>
+        </div>
+        <h2 className="line-clamp-2 font-heading text-lg font-semibold leading-[1.18] tracking-tight transition-colors group-hover:text-primary sm:text-xl">
           {post.title}
         </h2>
-        <p className="hidden text-sm leading-relaxed text-muted-foreground sm:block">
+        <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
           {post.excerpt}
         </p>
-        <p className="text-[11px] text-muted-foreground sm:text-xs">
-          {post.author} · {formatDate(post.publishedAt)}
+        <p className="mt-auto pt-2 text-[11px] uppercase tracking-wider text-muted-foreground">
+          {post.author}
         </p>
       </div>
     </Link>

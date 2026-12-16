@@ -5,16 +5,18 @@ import Link from "next/link";
 import { upload } from "@vercel/blob/client";
 import {
   ArrowLeft,
+  CalendarClock,
   Check,
+  ChevronDown,
+  Clock,
   Copy,
   Download,
   Film,
   Flame,
   ImagePlus,
-  Layers,
   Link2,
   Loader2,
-  Palette,
+  MoreVertical,
   Plus,
   RefreshCw,
   Search,
@@ -24,12 +26,15 @@ import {
   Upload,
 } from "lucide-react";
 
+import type { ScheduledPostItem } from "@/app/api/social/schedule/route";
+
 import type { MusicFeedItem } from "@/lib/music-feed";
 import {
   buildDraftFromArticle,
   NAWA_COLORS,
   PALETTE_PRESETS,
   suggestPresetForCategory,
+  type ChartEntry,
   type PalettePreset,
   type StudioDraft,
   type StudioTemplate,
@@ -40,6 +45,10 @@ import {
   exportVideoWithHook,
   renderCarouselSlide1,
   renderCarouselSlide2,
+  renderCarouselSlide3,
+  renderChartSlide,
+  renderEventSlide,
+  renderQuoteSlide,
   renderReelsCanvas,
   renderReleaseSlide,
 } from "@/lib/studio/renderer";
@@ -57,19 +66,37 @@ const TEMPLATE_OPTIONS: {
 }[] = [
   {
     id: "carousel",
-    label: "Carousel Berita / Gigs",
-    desc: "2 Slide (Cover + Ringkasan)",
+    label: "Carousel Berita",
+    desc: "1–3 Slide (Cover + Ringkasan)",
     size: "1080×1350",
   },
   {
     id: "release",
-    label: "NAWRELEASE!",
+    label: "Nawrelease",
     desc: "Khusus Rilisan Lagu / Album",
     size: "1080×1350",
   },
   {
+    id: "event",
+    label: "Weekly Gigs",
+    desc: "1–10 Slide Agenda Event",
+    size: "1080×1350",
+  },
+  {
+    id: "chart",
+    label: "Top 5 Chart",
+    desc: "Poster Chart Mingguan",
+    size: "1080×1350",
+  },
+  {
+    id: "quote",
+    label: "Quote Artis",
+    desc: "9:16 Story / 4:5 Feed",
+    size: "1080×1920",
+  },
+  {
     id: "reels",
-    label: "Reels Hook 3 Detik",
+    label: "Reels 3 Detik",
     desc: "Overlay / Video YouTube 9:16",
     size: "1080×1920",
   },
@@ -85,6 +112,15 @@ interface ShortSearchItem {
   thumbnail: string;
 }
 
+interface EventSearchItem {
+  id: string;
+  title: string;
+  snippet: string;
+  url: string;
+  imageUrl: string;
+  source: string;
+}
+
 interface ReleaseSlideDraft {
   id: string;
   articleId?: string;
@@ -94,6 +130,13 @@ interface ReleaseSlideDraft {
   secondaryImageUrl: string;
   releaseLead: string;
   releaseBlurb: string;
+  eventTitle?: string;
+  eventDateCity?: string;
+  eventMeta?: string;
+  eventBlurb?: string;
+  eventIsCover?: boolean;
+  eventCoverHeadline?: string;
+  eventCoverSubtitle?: string;
   photoX: number;
   photoY: number;
   photoZoom: number;
@@ -165,6 +208,13 @@ function toReleaseSlide(
     secondaryImageUrl: d.secondaryImageUrl,
     releaseLead: d.releaseLead,
     releaseBlurb: d.releaseBlurb,
+    eventTitle: d.eventTitle,
+    eventDateCity: d.eventDateCity,
+    eventMeta: d.eventMeta,
+    eventBlurb: d.eventBlurb,
+    eventIsCover: d.eventIsCover,
+    eventCoverHeadline: d.eventCoverHeadline,
+    eventCoverSubtitle: d.eventCoverSubtitle,
     photoX: d.photoX,
     photoY: d.photoY,
     photoZoom: d.photoZoom,
@@ -184,6 +234,13 @@ function applyReleaseSlideToDraft(
     secondaryImageUrl: slide.secondaryImageUrl,
     releaseLead: slide.releaseLead,
     releaseBlurb: slide.releaseBlurb,
+    eventTitle: slide.eventTitle ?? base.eventTitle,
+    eventDateCity: slide.eventDateCity ?? base.eventDateCity,
+    eventMeta: slide.eventMeta ?? base.eventMeta,
+    eventBlurb: slide.eventBlurb ?? base.eventBlurb,
+    eventIsCover: slide.eventIsCover ?? false,
+    eventCoverHeadline: slide.eventCoverHeadline ?? base.eventCoverHeadline,
+    eventCoverSubtitle: slide.eventCoverSubtitle ?? base.eventCoverSubtitle,
     photoX: slide.photoX,
     photoY: slide.photoY,
     photoZoom: slide.photoZoom,
@@ -191,6 +248,51 @@ function applyReleaseSlideToDraft(
     textOffsetX: slide.textOffsetX,
     textOffsetY: slide.textOffsetY,
   };
+}
+
+function createInitialEventSlides(): ReleaseSlideDraft[] {
+  return [
+    {
+      id: "evt-cover",
+      title: "Cover Weekly Gigs",
+      eventIsCover: true,
+      eventCoverHeadline: "WEEKLY GIGS!",
+      eventCoverSubtitle: "AGENDA KONSER & PANGGUNG PILIHAN MINGGU INI",
+      imageUrl: "",
+      secondaryImageUrl: "",
+      releaseLead: "",
+      releaseBlurb: "",
+      eventTitle: "",
+      eventDateCity: "",
+      eventMeta: "",
+      eventBlurb: "Agenda konser & gigs pilihan minggu ini • now I know with nawaknow",
+      photoX: 0.5,
+      photoY: 0.35,
+      photoZoom: 1,
+      textSizeScale: 1,
+      textOffsetX: 0,
+      textOffsetY: 0,
+    },
+    {
+      id: "evt-1",
+      title: "Event 1",
+      eventIsCover: false,
+      imageUrl: "",
+      secondaryImageUrl: "",
+      releaseLead: "",
+      releaseBlurb: "",
+      eventTitle: "Nama Event Musik",
+      eventDateCity: "SAB, 19 DES • JAKARTA",
+      eventMeta: "Venue / Lokasi • HTM • Lineup Artis",
+      eventBlurb: "Agenda konser & gigs pilihan minggu ini • now I know with nawaknow",
+      photoX: 0.5,
+      photoY: 0.35,
+      photoZoom: 1,
+      textSizeScale: 1,
+      textOffsetX: 0,
+      textOffsetY: 0,
+    },
+  ];
 }
 
 const SHORTS_PRESET_QUERIES = [
@@ -209,9 +311,120 @@ function formatCompactViews(views: number): string {
 }
 
 function formatDuration(seconds: number): string {
+  if (!seconds || seconds <= 0) return "Shorts";
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function formatRelativeAge(iso?: string, nowMs = 0): string {
+  if (!iso || !nowMs) return "";
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return "";
+  const diffDays = Math.floor((nowMs - ts) / 86_400_000);
+  if (diffDays <= 0) return "Hari ini";
+  if (diffDays === 1) return "Kemarin";
+  if (diffDays < 30) return `${diffDays}h lalu`;
+  return `${Math.floor(diffDays / 30)}bln lalu`;
+}
+
+function MultiSlidePreviewThumb({
+  slide,
+  baseDraft,
+  palette,
+  isEventMode,
+}: {
+  slide: ReleaseSlideDraft;
+  baseDraft: StudioDraft;
+  palette: PalettePreset;
+  isEventMode: boolean;
+}) {
+  const thumbRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const draw = async () => {
+      if (cancelled || !thumbRef.current) return;
+      const slideDraft = applyReleaseSlideToDraft(baseDraft, slide);
+      if (isEventMode) {
+        await renderEventSlide(thumbRef.current, slideDraft, palette);
+      } else {
+        await renderReleaseSlide(thumbRef.current, slideDraft, palette);
+      }
+    };
+    void draw();
+    return () => {
+      cancelled = true;
+    };
+  }, [slide, baseDraft, palette, isEventMode]);
+
+  return (
+    <canvas
+      ref={thumbRef}
+      className="aspect-[4/5] w-full object-contain"
+    />
+  );
+}
+
+function FitArtboard({
+  width,
+  height,
+  onCanvasClick,
+  children,
+}: {
+  width: number;
+  height: number;
+  onCanvasClick?: (nx: number, ny: number) => void;
+  children: React.ReactNode;
+}) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0.42);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const update = () => {
+      const pad = 12;
+      const w = Math.max(120, el.clientWidth - pad);
+      const h = Math.max(120, el.clientHeight - pad);
+      setScale(Math.min(w / width, h / height, 1));
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [width, height]);
+
+  return (
+    <div
+      ref={stageRef}
+      className="relative min-h-[260px] flex-1 w-full overflow-hidden"
+    >
+      <div
+        onClick={(e) => {
+          if (!onCanvasClick) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+          const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+          onCanvasClick(nx, ny);
+        }}
+        style={{
+          position: "absolute",
+          left: "50%",
+          top: "50%",
+          width: `${width}px`,
+          height: `${height}px`,
+          transform: `translate(-50%, -50%) scale(${scale})`,
+          transformOrigin: "center center",
+        }}
+        className={`bg-[#0C0F0A] ${onCanvasClick ? "cursor-pointer" : ""}`}
+        title={onCanvasClick ? "Klik elemen untuk fokus ke field editor" : undefined}
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
 
 export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
@@ -257,6 +470,11 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   ]);
   const [activeReleaseIndex, setActiveReleaseIndex] = useState(0);
   const lastReleaseIndexRef = useRef(0);
+  const [eventSlides, setEventSlides] = useState<ReleaseSlideDraft[]>(() =>
+    createInitialEventSlides()
+  );
+  const [activeEventIndex, setActiveEventIndex] = useState(0);
+  const lastEventIndexRef = useRef(0);
 
   const [palette, setPalette] = useState<PalettePreset>(() =>
     initialArticle
@@ -267,7 +485,26 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const [reelsPreviewTransparent, setReelsPreviewTransparent] = useState(false);
   const [showSafeZone, setShowSafeZone] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"pending" | "all" | "done">("pending");
-  const [doneIds, setDoneIds] = useState<string[]>([]);
+  const [dateFilter, setDateFilter] = useState<"7d" | "30d" | "all">("all");
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [openSections, setOpenSections] = useState({
+    text: true,
+    caption: true,
+    media: true,
+    palette: true,
+  });
+  const [queueDrawerOpen, setQueueDrawerOpen] = useState(false);
+  const editorScrollRef = useRef<HTMLDivElement | null>(null);
+  const textSectionRef = useRef<HTMLDivElement | null>(null);
+  const captionSectionRef = useRef<HTMLDivElement | null>(null);
+  const mediaSectionRef = useRef<HTMLDivElement | null>(null);
+  const paletteSectionRef = useRef<HTMLDivElement | null>(null);
+  const [doneByFormat, setDoneByFormat] = useState<
+    Partial<Record<StudioTemplate, string[]>>
+  >({});
+  const [scheduleArticleMap, setScheduleArticleMap] = useState<
+    Record<string, { template: StudioTemplate; articleIds: string[] }>
+  >({});
   const [aiApiKey, setAiApiKey] = useState<string>("");
   const [showAiKeyInput, setShowAiKeyInput] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
@@ -284,20 +521,59 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   const [shortsResults, setShortsResults] = useState<ShortSearchItem[]>([]);
   const [searchingShorts, setSearchingShorts] = useState(false);
   const [shortsSearchError, setShortsSearchError] = useState<string>("");
+  const [eventSearchQuery, setEventSearchQuery] = useState<string>(
+    "konser musik jakarta desember 2026"
+  );
+  const [eventSearchResults, setEventSearchResults] = useState<EventSearchItem[]>([]);
+  const [searchingEvents, setSearchingEvents] = useState(false);
+  const [eventSearchError, setEventSearchError] = useState<string>("");
+  const [eventSearchMode, setEventSearchMode] = useState<"cse" | "rss" | "">("");
   const [hookSeconds, setHookSeconds] = useState<number>(3);
   const [previewShowHook, setPreviewShowHook] = useState<boolean>(true);
   const [renderProgress, setRenderProgress] = useState<number | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [postingIg, setPostingIg] = useState(false);
   const [alsoPostToFacebook, setAlsoPostToFacebook] = useState(false);
+  const [multiPreviewMode, setMultiPreviewMode] = useState<"single" | "grid">(
+    "single"
+  );
   const [igPostStatus, setIgPostStatus] = useState<string>("");
   const [igPostResult, setIgPostResult] = useState<{
     ok: boolean;
     message: string;
   } | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduledAtInput, setScheduledAtInput] = useState<string>(() => {
+    const d = new Date(Date.now() + 60 * 60 * 1000);
+    d.setMinutes(0, 0, 0);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  });
+  const [scheduleQueue, setScheduleQueue] = useState<ScheduledPostItem[]>([]);
+  const [scheduleConfigured, setScheduleConfigured] = useState<boolean>(true);
+  const [loadingScheduleQueue, setLoadingScheduleQueue] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [queueViewMode, setQueueViewMode] = useState<"list" | "grid">("list");
+  const [activeCarouselSlide, setActiveCarouselSlide] = useState<0 | 1 | 2>(0);
+  const [autoMenuOpen, setAutoMenuOpen] = useState(false);
+  const [slideMenuIdx, setSlideMenuIdx] = useState<number | null>(null);
+  const [postConfirmOpen, setPostConfirmOpen] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [loadingTop5Chart, setLoadingTop5Chart] = useState(false);
+
+  const notifyFeedback = (ok: boolean, message: string) => {
+    setActionFeedback({ ok, message });
+    setTimeout(() => {
+      setActionFeedback((cur) => (cur?.message === message ? null : cur));
+    }, 4000);
+  };
 
   const slide1Ref = useRef<HTMLCanvasElement | null>(null);
   const slide2Ref = useRef<HTMLCanvasElement | null>(null);
+  const slide3Ref = useRef<HTMLCanvasElement | null>(null);
   const releaseRef = useRef<HTMLCanvasElement | null>(null);
   const reelsRef = useRef<HTMLCanvasElement | null>(null);
   const hydratedStorageRef = useRef(false);
@@ -305,11 +581,42 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   useEffect(() => {
     queueMicrotask(() => {
       try {
-        const savedDone = localStorage.getItem("nawa-studio-done-ids");
-        if (savedDone) {
-          const parsed = JSON.parse(savedDone) as unknown;
-          if (Array.isArray(parsed)) {
-            setDoneIds(parsed.filter((v): v is string => typeof v === "string"));
+        const hadLegacy = localStorage.getItem("nawa-studio-done-ids");
+        const migrated = localStorage.getItem("nawa-studio-done-v2-migrated");
+        if (hadLegacy !== null || migrated !== "1") {
+          localStorage.removeItem("nawa-studio-done-ids");
+          localStorage.setItem("nawa-studio-done-v2-migrated", "1");
+          if (hadLegacy) {
+            notifyFeedback(
+              true,
+              "Status Selesai lama direset ke Belum karena kini dilacak per format (hanya Post & Jadwal)."
+            );
+          }
+        }
+        const loadedByFormat: Partial<Record<StudioTemplate, string[]>> = {};
+        for (const tpl of TEMPLATE_OPTIONS) {
+          const raw = localStorage.getItem(`nawa-studio-done-v2-${tpl.id}`);
+          if (raw) {
+            const parsed = JSON.parse(raw) as unknown;
+            if (Array.isArray(parsed)) {
+              loadedByFormat[tpl.id] = parsed.filter(
+                (v): v is string => typeof v === "string"
+              );
+            }
+          }
+        }
+        setDoneByFormat(loadedByFormat);
+
+        const rawSchedMap = localStorage.getItem(
+          "nawa-studio-schedule-articles-v1"
+        );
+        if (rawSchedMap) {
+          const parsedMap = JSON.parse(rawSchedMap) as Record<
+            string,
+            { template: StudioTemplate; articleIds: string[] }
+          >;
+          if (parsedMap && typeof parsedMap === "object") {
+            setScheduleArticleMap(parsedMap);
           }
         }
         const savedKey = localStorage.getItem("nawa-studio-ai-key");
@@ -349,6 +656,38 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   }, []);
 
   useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (!file) continue;
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result === "string") {
+              const dataUrl = reader.result;
+              setDraft((prev) => ({
+                ...prev,
+                imageUrl: dataUrl,
+                ...(!prev.secondaryImageUrl
+                  ? { secondaryImageUrl: dataUrl }
+                  : {}),
+                ...(!prev.thirdImageUrl ? { thirdImageUrl: dataUrl } : {}),
+              }));
+            }
+          };
+          reader.readAsDataURL(file);
+          e.preventDefault();
+          break;
+        }
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+
+  useEffect(() => {
     if (!hydratedStorageRef.current) return;
     const timer = window.setTimeout(() => {
       try {
@@ -369,14 +708,27 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     return () => window.clearTimeout(timer);
   }, [selectedId, draft, releaseSlides, activeReleaseIndex, palette.id]);
 
-  const doneSet = useMemo(() => new Set(doneIds), [doneIds]);
+  const doneSet = useMemo(
+    () => new Set(doneByFormat[draft.template] || []),
+    [doneByFormat, draft.template]
+  );
 
   const filteredArticles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const maxAgeMs =
+      dateFilter === "7d"
+        ? 7 * 86_400_000
+        : dateFilter === "30d"
+          ? 30 * 86_400_000
+          : Infinity;
     return feedArticles.filter((a) => {
       const isDone = doneSet.has(a.id);
       if (statusFilter === "pending" && isDone) return false;
       if (statusFilter === "done" && !isDone) return false;
+      if (maxAgeMs !== Infinity && a.publishedAt) {
+        const ts = Date.parse(a.publishedAt);
+        if (!Number.isNaN(ts) && nowMs - ts > maxAgeMs) return false;
+      }
       const catMatch =
         categoryFilter === "All" ||
         a.category.toLowerCase() === categoryFilter.toLowerCase();
@@ -384,7 +736,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       if (!q) return true;
       return `${a.title} ${a.source} ${a.category}`.toLowerCase().includes(q);
     });
-  }, [feedArticles, searchQuery, categoryFilter, statusFilter, doneSet]);
+  }, [feedArticles, searchQuery, categoryFilter, statusFilter, dateFilter, nowMs, doneSet]);
 
   // Re-render active canvases whenever draft, palette, or mode changes
   useEffect(() => {
@@ -398,9 +750,24 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         if (slide2Ref.current) {
           await renderCarouselSlide2(slide2Ref.current, draft, palette);
         }
+        if (draft.carouselSlideCount === 3 && slide3Ref.current) {
+          await renderCarouselSlide3(slide3Ref.current, draft, palette);
+        }
       } else if (draft.template === "release") {
         if (releaseRef.current) {
           await renderReleaseSlide(releaseRef.current, draft, palette);
+        }
+      } else if (draft.template === "event") {
+        if (releaseRef.current) {
+          await renderEventSlide(releaseRef.current, draft, palette);
+        }
+      } else if (draft.template === "chart") {
+        if (releaseRef.current) {
+          await renderChartSlide(releaseRef.current, draft, palette);
+        }
+      } else if (draft.template === "quote") {
+        if (releaseRef.current) {
+          await renderQuoteSlide(releaseRef.current, draft, palette);
         }
       } else if (draft.template === "reels") {
         if (reelsRef.current) {
@@ -417,21 +784,40 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     };
   }, [draft, palette, reelsPreviewTransparent, videoFileUrl, previewShowHook]);
 
+  const isEventTemplate = draft.template === "event";
+  const multiSlides = isEventTemplate ? eventSlides : releaseSlides;
+  const activeMultiIndex = isEventTemplate ? activeEventIndex : activeReleaseIndex;
+  const setMultiSlides = isEventTemplate ? setEventSlides : setReleaseSlides;
+  const setActiveMultiIndex = isEventTemplate
+    ? setActiveEventIndex
+    : setActiveReleaseIndex;
+
   useEffect(() => {
-    if (draft.template !== "release") return;
-    if (lastReleaseIndexRef.current !== activeReleaseIndex) {
-      lastReleaseIndexRef.current = activeReleaseIndex;
+    if (draft.template !== "release" && draft.template !== "event") return;
+    const isEvt = draft.template === "event";
+    const activeIdx = isEvt ? activeEventIndex : activeReleaseIndex;
+    const lastRef = isEvt ? lastEventIndexRef : lastReleaseIndexRef;
+    if (lastRef.current !== activeIdx) {
+      lastRef.current = activeIdx;
       return;
     }
-    setReleaseSlides((prev) =>
+    const setter = isEvt ? setEventSlides : setReleaseSlides;
+    setter((prev) =>
       prev.map((slide, idx) =>
-        idx === activeReleaseIndex
+        idx === activeIdx
           ? {
               ...slide,
               imageUrl: draft.imageUrl,
               secondaryImageUrl: draft.secondaryImageUrl,
               releaseLead: draft.releaseLead,
               releaseBlurb: draft.releaseBlurb,
+              eventTitle: draft.eventTitle,
+              eventDateCity: draft.eventDateCity,
+              eventMeta: draft.eventMeta,
+              eventBlurb: draft.eventBlurb,
+              eventIsCover: draft.eventIsCover,
+              eventCoverHeadline: draft.eventCoverHeadline,
+              eventCoverSubtitle: draft.eventCoverSubtitle,
               photoX: draft.photoX,
               photoY: draft.photoY,
               photoZoom: draft.photoZoom,
@@ -444,11 +830,19 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     );
   }, [
     activeReleaseIndex,
+    activeEventIndex,
     draft.template,
     draft.imageUrl,
     draft.secondaryImageUrl,
     draft.releaseLead,
     draft.releaseBlurb,
+    draft.eventTitle,
+    draft.eventDateCity,
+    draft.eventMeta,
+    draft.eventBlurb,
+    draft.eventIsCover,
+    draft.eventCoverHeadline,
+    draft.eventCoverSubtitle,
     draft.photoX,
     draft.photoY,
     draft.photoZoom,
@@ -458,36 +852,44 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   ]);
 
   const handleSelectReleaseSlide = (idx: number) => {
-    const target = releaseSlides[idx];
+    const target = multiSlides[idx];
     if (!target) return;
-    setActiveReleaseIndex(idx);
+    setActiveMultiIndex(idx);
     setDraft((prev) => applyReleaseSlideToDraft(prev, target));
   };
 
   const handleAddArticleToReleaseCarousel = (item: MusicFeedItem) => {
-    if (releaseSlides.length >= 10) return;
+    if (multiSlides.length >= 10) return;
     const itemDraft = buildDraftFromArticle(item);
     const nextSlide = toReleaseSlide(itemDraft, item);
-    const nextIndex = releaseSlides.length;
-    setReleaseSlides((prev) => [...prev, nextSlide]);
-    setActiveReleaseIndex(nextIndex);
+    if (isEventTemplate) nextSlide.eventIsCover = false;
+    const nextIndex = multiSlides.length;
+    setMultiSlides((prev) => [...prev, nextSlide]);
+    setActiveMultiIndex(nextIndex);
     setSelectedId(item.id);
     setDraft((prev) => ({
       ...applyReleaseSlideToDraft(prev, nextSlide),
-      template: "release",
+      template: isEventTemplate ? "event" : "release",
     }));
   };
 
   const handleAddBlankReleaseSlide = () => {
-    if (releaseSlides.length >= 10) return;
+    if (multiSlides.length >= 10) return;
     const nextSlide: ReleaseSlideDraft = {
-      id: `rel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      title: `Slide ${releaseSlides.length + 1}`,
+      id: `${isEventTemplate ? "evt" : "rel"}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: isEventTemplate
+        ? `Event ${multiSlides.length}`
+        : `Slide ${multiSlides.length + 1}`,
       imageUrl: "",
       secondaryImageUrl: "",
       releaseLead:
         "**Nama Artis** resmi merilis single terbaru bertajuk *“Judul Lagu”*.",
       releaseBlurb: draft.releaseBlurb,
+      eventIsCover: false,
+      eventTitle: "Nama Event Musik",
+      eventDateCity: "SAB, 19 DES • JAKARTA",
+      eventMeta: "Venue / Lokasi • HTM • Lineup Artis",
+      eventBlurb: draft.eventBlurb,
       photoX: 0.5,
       photoY: 0.35,
       photoZoom: 1,
@@ -495,41 +897,64 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       textOffsetX: 0,
       textOffsetY: 0,
     };
-    const nextIndex = releaseSlides.length;
-    setReleaseSlides((prev) => [...prev, nextSlide]);
-    setActiveReleaseIndex(nextIndex);
+    const nextIndex = multiSlides.length;
+    setMultiSlides((prev) => [...prev, nextSlide]);
+    setActiveMultiIndex(nextIndex);
     setDraft((prev) => applyReleaseSlideToDraft(prev, nextSlide));
   };
 
   const handleRemoveReleaseSlide = (idx: number) => {
-    if (releaseSlides.length <= 1) return;
-    const nextSlides = releaseSlides.filter((_, i) => i !== idx);
+    if (multiSlides.length <= 1) return;
+    const nextSlides = multiSlides.filter((_, i) => i !== idx);
     const nextIdx = Math.min(idx, nextSlides.length - 1);
-    setReleaseSlides(nextSlides);
-    setActiveReleaseIndex(nextIdx);
+    setMultiSlides(nextSlides);
+    setActiveMultiIndex(nextIdx);
     setDraft((prev) => applyReleaseSlideToDraft(prev, nextSlides[nextIdx]));
   };
 
   const handleMoveReleaseSlide = (idx: number, dir: -1 | 1) => {
     const targetIdx = idx + dir;
-    if (targetIdx < 0 || targetIdx >= releaseSlides.length) return;
-    const nextSlides = [...releaseSlides];
+    if (targetIdx < 0 || targetIdx >= multiSlides.length) return;
+    const nextSlides = [...multiSlides];
     const [moved] = nextSlides.splice(idx, 1);
     nextSlides.splice(targetIdx, 0, moved);
-    setReleaseSlides(nextSlides);
-    setActiveReleaseIndex(targetIdx);
+    setMultiSlides(nextSlides);
+    setActiveMultiIndex(targetIdx);
   };
 
   const handleAutoFillReleaseCarousel = () => {
-    const releasePool = feedArticles.filter(
-      (a) => a.category.toLowerCase() === "releases" && !doneSet.has(a.id)
+    const targetCategory = isEventTemplate ? "gigs" : "releases";
+    const pool = feedArticles.filter(
+      (a) => a.category.toLowerCase() === targetCategory && !doneSet.has(a.id)
     );
     const fallbackPool =
-      releasePool.length > 0
-        ? releasePool
-        : feedArticles.filter((a) => !doneSet.has(a.id));
+      pool.length > 0 ? pool : feedArticles.filter((a) => !doneSet.has(a.id));
     const picked = fallbackPool.slice(0, 5);
-    if (picked.length === 0) return;
+    if (picked.length === 0) {
+      notifyFeedback(false, "Belum ada artikel yang cocok untuk diisi otomatis.");
+      return;
+    }
+
+    if (isEventTemplate) {
+      const cover = eventSlides[0]?.eventIsCover
+        ? eventSlides[0]
+        : createInitialEventSlides()[0];
+      const evtItems = picked.map((item) => ({
+        ...toReleaseSlide(buildDraftFromArticle(item), item),
+        eventIsCover: false,
+      }));
+      const nextSlides = [cover, ...evtItems].slice(0, 10);
+      setEventSlides(nextSlides);
+      setActiveEventIndex(0);
+      setSelectedId(picked[0].id);
+      setDraft((prev) => ({
+        ...applyReleaseSlideToDraft(prev, nextSlides[0]),
+        template: "event",
+      }));
+      notifyFeedback(true, `${evtItems.length} slide gigs diisi otomatis.`);
+      return;
+    }
+
     const slides = picked.map((item) =>
       toReleaseSlide(buildDraftFromArticle(item), item)
     );
@@ -540,34 +965,130 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       ...applyReleaseSlideToDraft(prev, slides[0]),
       template: "release",
     }));
+    notifyFeedback(true, `${slides.length} slide rilisan diisi otomatis.`);
+  };
+
+  const loadTop5ChartData = async (
+    source: "spotify" | "apple" = "spotify"
+  ) => {
+    if (loadingTop5Chart) return;
+    setLoadingTop5Chart(true);
+    try {
+      const res = await fetch(`/api/studio/chart?source=${source}`, {
+        cache: "no-store",
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        source?: string;
+        entries?: ChartEntry[];
+      };
+      if (!res.ok || !Array.isArray(data.entries) || data.entries.length === 0) {
+        setIgPostResult({
+          ok: false,
+          message: data.error || `Gagal tarik chart ${source.toUpperCase()}.`,
+        });
+        return;
+      }
+
+      const entries = data.entries.slice(0, 5);
+      const sourceTitle =
+        source === "spotify" ? "Spotify Top 50 Indonesia" : "Apple Music ID";
+      const chartLines = entries.map(
+        (e) => `${e.rank}. ${e.artist} — "${e.track}"`
+      );
+      const caption = [
+        `🔥 TOP 5 LAGU INDONESIA MINGGU INI (${sourceTitle}):`,
+        "",
+        ...chartLines,
+        "",
+        "Lagu mana yang paling sering lu puter minggu ini? Tulis di komentar!",
+        "",
+        `#Nawaknow #ChartIndonesia #Top5Lagu #MusikIndonesia ${source === "spotify" ? "#SpotifyID" : "#AppleMusicID"}`,
+      ].join("\n");
+
+      const dateStr = new Date()
+        .toLocaleDateString("id-ID", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        })
+        .toUpperCase();
+
+      setDraft((prev) => ({
+        ...prev,
+        template: "chart",
+        chartTitle: prev.chartTitle || "TOP 5 LAGU INDONESIA",
+        chartSubtitle: `${source === "spotify" ? "SPOTIFY ID" : "APPLE MUSIC ID"} • ${dateStr}`,
+        chartEntries: entries,
+        caption,
+      }));
+    } finally {
+      setLoadingTop5Chart(false);
+    }
   };
 
   const handleBuildReleaseCarouselCaption = () => {
-    const lines = releaseSlides.map((s, i) => {
-      const cleanLead = s.releaseLead
-        .replace(/\*\*/g, "")
-        .replace(/\*/g, "")
-        .trim();
+    const contentSlides = isEventTemplate
+      ? multiSlides.filter((s) => !s.eventIsCover)
+      : multiSlides;
+    const lines = contentSlides.map((s, i) => {
+      const mainText = isEventTemplate
+        ? [s.eventTitle || s.title, s.eventDateCity].filter(Boolean).join(" — ")
+        : s.releaseLead.replace(/\*\*/g, "").replace(/\*/g, "").trim() || s.title;
       const tags = parseIgTagList(s.igTag)
         .map((u) => `@${u}`)
         .join(" ");
-      return `${i + 1}. ${cleanLead || s.title}${tags ? ` (${tags})` : ""}`;
+      return `${i + 1}. ${mainText}${tags ? ` (${tags})` : ""}`;
     });
-    const caption = [
-      `🔥 NAWRELEASE! Minggu Ini (${releaseSlides.length} Rilisan Pilihan):`,
-      "",
-      ...lines,
-      "",
-      "Geser untuk cek rilisan lengkapnya & baca ulasan selengkapnya di nawaknow.com!",
-      "",
-      "#Nawaknow #NawRELEASE #RilisanTerbaru #MusikIndonesia #NewMusic",
-    ].join("\n");
+    const caption = isEventTemplate
+      ? [
+          `🎟️ WEEKLY GIGS! Agenda Event Minggu Ini (${contentSlides.length} Acara Pilihan):`,
+          "",
+          ...lines,
+          "",
+          "Geser untuk cek venue, jadwal & info tiket selengkapnya! Follow @nawaknow",
+          "",
+          "#Nawaknow #WeeklyGigs #AgendaKonser #GigsIndonesia #InfoKonser",
+        ].join("\n")
+      : [
+          `🔥 NAWRELEASE! Minggu Ini (${contentSlides.length} Rilisan Pilihan):`,
+          "",
+          ...lines,
+          "",
+          "Geser untuk cek rilisan lengkapnya! Follow @nawaknow",
+          "",
+          "#Nawaknow #NawRELEASE #RilisanTerbaru #MusikIndonesia #NewMusic",
+        ].join("\n");
     setDraft((prev) => ({ ...prev, caption }));
+    notifyFeedback(
+      true,
+      `Caption dirangkum dari ${contentSlides.length} slide (cek tab Caption).`
+    );
   };
 
   const handleSelectArticle = (item: MusicFeedItem) => {
     setSelectedId(item.id);
     const nextDraft = buildDraftFromArticle(item);
+    if (draft.template === "event") {
+      const currentSlide = eventSlides[activeEventIndex];
+      if (currentSlide?.eventIsCover) {
+        setDraft((prev) => ({ ...prev, imageUrl: item.imageUrl || prev.imageUrl }));
+      } else {
+        const updatedSlide = {
+          ...toReleaseSlide(nextDraft, item),
+          eventIsCover: false,
+        };
+        setEventSlides((prev) =>
+          prev.map((s, idx) => (idx === activeEventIndex ? updatedSlide : s))
+        );
+        setDraft((prev) => ({
+          ...applyReleaseSlideToDraft(prev, updatedSlide),
+          template: "event",
+        }));
+      }
+      return;
+    }
     setDraft(nextDraft);
     setReleaseSlides((prev) =>
       prev.map((slide, idx) =>
@@ -575,11 +1096,39 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       )
     );
     setPalette(suggestPresetForCategory(item.category));
+
+    if (item.url && /^https?:\/\//i.test(item.url)) {
+      const clickedId = item.id;
+      const baseImgKey = (item.imageUrl || "").split("?")[0];
+      void fetch(
+        `/api/studio/article-images?url=${encodeURIComponent(item.url)}`
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { images?: string[] } | null) => {
+          if (!data?.images || data.images.length === 0) return;
+          const extras = data.images.filter(
+            (u) => u.split("?")[0] !== baseImgKey
+          );
+          if (extras.length === 0) return;
+          setDraft((prev) => {
+            if (prev.coverHeadline !== item.title) return prev;
+            return {
+              ...prev,
+              secondaryImageUrl: extras[0] || prev.secondaryImageUrl,
+              thirdImageUrl: extras[1] || extras[0] || prev.thirdImageUrl,
+            };
+          });
+          void clickedId;
+        })
+        .catch(() => {
+          // ignore background image scrape failures
+        });
+    }
   };
 
   const handleImageUpload = (
     e: React.ChangeEvent<HTMLInputElement>,
-    field: "imageUrl" | "secondaryImageUrl"
+    field: "imageUrl" | "secondaryImageUrl" | "thirdImageUrl"
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -591,6 +1140,9 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
           [field]: reader.result as string,
           ...(field === "imageUrl" && !prev.secondaryImageUrl
             ? { secondaryImageUrl: reader.result as string }
+            : {}),
+          ...(field === "imageUrl" && !prev.thirdImageUrl
+            ? { thirdImageUrl: reader.result as string }
             : {}),
         }));
       }
@@ -678,6 +1230,64 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     await fetchVideoFromUrl(videoSourceUrl);
   };
 
+  const handleSearchEvents = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? eventSearchQuery).trim();
+    if (!q) return;
+    if (overrideQuery !== undefined) setEventSearchQuery(overrideQuery);
+    setSearchingEvents(true);
+    setEventSearchError("");
+    try {
+      const res = await fetch(
+        `/api/studio/search-events?q=${encodeURIComponent(q)}`
+      );
+      const data = (await res.json()) as {
+        items?: EventSearchItem[];
+        sourceMode?: "cse" | "rss";
+        error?: string;
+      };
+      if (!res.ok || !data.items) {
+        setEventSearchError(data.error || "Gagal mencari agenda event.");
+        return;
+      }
+      setEventSearchResults(data.items);
+      setEventSearchMode(data.sourceMode || "");
+    } catch {
+      setEventSearchError("Gagal menghubungi server studio.");
+    } finally {
+      setSearchingEvents(false);
+    }
+  };
+
+  const handleAddSearchedEventToCarousel = (item: EventSearchItem) => {
+    if (eventSlides.length >= 10) return;
+    const nextSlide: ReleaseSlideDraft = {
+      id: `evt-${item.id}-${eventSlides.length}`,
+      title: item.title,
+      imageUrl: item.imageUrl || "",
+      secondaryImageUrl: "",
+      releaseLead: "",
+      releaseBlurb: "",
+      eventIsCover: false,
+      eventTitle: item.title.replace(/\s*[-–|]\s*[^-–|]+$/, "").trim(),
+      eventDateCity: "AGENDA MINGGU INI • INDONESIA",
+      eventMeta: item.snippet || `Sumber: ${item.source}`,
+      eventBlurb: draft.eventBlurb,
+      photoX: 0.5,
+      photoY: 0.35,
+      photoZoom: 1,
+      textSizeScale: 1,
+      textOffsetX: 0,
+      textOffsetY: 0,
+    };
+    const nextIndex = eventSlides.length;
+    setEventSlides((prev) => [...prev, nextSlide]);
+    setActiveEventIndex(nextIndex);
+    setDraft((prev) => ({
+      ...applyReleaseSlideToDraft(prev, nextSlide),
+      template: "event",
+    }));
+  };
+
   const handleSearchShorts = async (overrideQuery?: string) => {
     const q = (overrideQuery ?? shortsQuery).trim();
     if (!q) return;
@@ -704,32 +1314,59 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     }
   };
 
-  const markArticleDone = (id: string) => {
+  const markArticleDone = (id: string, tpl: StudioTemplate = draft.template) => {
     if (!id) return;
-    setDoneIds((prev) => {
-      if (prev.includes(id)) return prev;
-      const next = [...prev, id];
+    setDoneByFormat((prev) => {
+      const current = prev[tpl] || [];
+      if (current.includes(id)) return prev;
+      const nextList = [...current, id];
       try {
-        localStorage.setItem("nawa-studio-done-ids", JSON.stringify(next));
+        localStorage.setItem(
+          `nawa-studio-done-v2-${tpl}`,
+          JSON.stringify(nextList)
+        );
       } catch {
         // ignore
       }
-      return next;
+      return { ...prev, [tpl]: nextList };
+    });
+  };
+
+  const unmarkArticlesDone = (ids: string[], tpl: StudioTemplate) => {
+    if (ids.length === 0) return;
+    const removeSet = new Set(ids);
+    setDoneByFormat((prev) => {
+      const current = prev[tpl] || [];
+      const nextList = current.filter((item) => !removeSet.has(item));
+      try {
+        localStorage.setItem(
+          `nawa-studio-done-v2-${tpl}`,
+          JSON.stringify(nextList)
+        );
+      } catch {
+        // ignore
+      }
+      return { ...prev, [tpl]: nextList };
     });
   };
 
   const toggleArticleDone = (id: string) => {
     if (!id) return;
-    setDoneIds((prev) => {
-      const next = prev.includes(id)
-        ? prev.filter((item) => item !== id)
-        : [...prev, id];
+    const tpl = draft.template;
+    setDoneByFormat((prev) => {
+      const current = prev[tpl] || [];
+      const nextList = current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id];
       try {
-        localStorage.setItem("nawa-studio-done-ids", JSON.stringify(next));
+        localStorage.setItem(
+          `nawa-studio-done-v2-${tpl}`,
+          JSON.stringify(nextList)
+        );
       } catch {
         // ignore
       }
-      return next;
+      return { ...prev, [tpl]: nextList };
     });
   };
 
@@ -786,6 +1423,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         ...(data.reelsHooks?.[0] ? { reelsHook: data.reelsHooks[0] } : {}),
         ...(data.caption ? { caption: data.caption } : {}),
       }));
+      notifyFeedback(true, "Copy AI berhasil diperbarui.");
     } catch {
       setAiError("Gagal menghubungi server AI Studio.");
     } finally {
@@ -794,6 +1432,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
   };
 
   const handleDownloadCarouselAll = () => {
+    const slideCount = draft.carouselSlideCount ?? 2;
     const slug = (draft.coverHeadline || "nawaknow")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
@@ -801,10 +1440,13 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     if (slide1Ref.current) {
       downloadCanvasPng(slide1Ref.current, `${slug}-slide-1.png`);
     }
-    if (slide2Ref.current) {
+    if (slideCount >= 2 && slide2Ref.current) {
       downloadCanvasPng(slide2Ref.current, `${slug}-slide-2.png`);
     }
-    markArticleDone(selectedId);
+    if (slideCount === 3 && slide3Ref.current) {
+      downloadCanvasPng(slide3Ref.current, `${slug}-slide-3.png`);
+    }
+    notifyFeedback(true, `${slideCount} slide PNG berhasil diunduh.`);
   };
 
   const handleDownloadReelsTransparentPng = async () => {
@@ -815,18 +1457,34 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       .replace(/[^a-z0-9]+/g, "-")
       .slice(0, 36);
     downloadCanvasPng(offscreen, `${slug}-hook-overlay.png`);
-    markArticleDone(selectedId);
+    notifyFeedback(true, "PNG transparan berhasil diunduh.");
   };
 
-  const handleRefreshFeed = async () => {
+  const handleRefreshFeed = async (includeRadar = false) => {
     setRefreshingFeed(true);
     try {
-      const res = await fetch("/api/studio/articles", { cache: "no-store" });
-      if (!res.ok) return;
+      const res = await fetch(
+        `/api/studio/articles${includeRadar ? "?includeRadar=1" : ""}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) {
+        notifyFeedback(false, `Gagal memuat artikel (HTTP ${res.status}).`);
+        return;
+      }
       const data = (await res.json()) as { articles?: MusicFeedItem[] };
       if (data.articles && data.articles.length > 0) {
         setFeedArticles(data.articles);
+        notifyFeedback(
+          true,
+          includeRadar
+            ? `Feed + Radar diperbarui (${data.articles.length} artikel).`
+            : `Feed diperbarui (${data.articles.length} artikel).`
+        );
+      } else {
+        notifyFeedback(false, "Feed kosong, tidak ada artikel baru.");
       }
+    } catch {
+      notifyFeedback(false, "Gagal menghubungi server artikel.");
     } finally {
       setRefreshingFeed(false);
     }
@@ -920,12 +1578,258 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
-      markArticleDone(selectedId);
     } catch (err) {
       console.error("[studio] video export failed:", err);
       alert("Gagal render video. Pastikan format video didukung browser (MP4/WebM).");
     } finally {
       setRenderProgress(null);
+    }
+  };
+
+  const fetchScheduleQueue = async () => {
+    setLoadingScheduleQueue(true);
+    try {
+      const res = await fetch("/api/social/schedule", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        configured?: boolean;
+        items?: ScheduledPostItem[];
+      };
+      if (typeof data.configured === "boolean") {
+        setScheduleConfigured(data.configured);
+      }
+      if (Array.isArray(data.items)) {
+        setScheduleQueue(data.items);
+      }
+    } catch {
+      // ignore background queue load error
+    } finally {
+      setLoadingScheduleQueue(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/social/schedule", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            configured?: boolean;
+            items?: ScheduledPostItem[];
+          } | null
+        ) => {
+          if (!active || !data) return;
+          if (typeof data.configured === "boolean") {
+            setScheduleConfigured(data.configured);
+          }
+          if (Array.isArray(data.items)) {
+            setScheduleQueue(data.items);
+          }
+        }
+      )
+      .catch(() => {
+        // ignore background queue load error
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const prepareInstagramPublishBody = async (): Promise<
+    Record<string, unknown>
+  > => {
+    if (draft.template === "carousel") {
+      const slideCount = draft.carouselSlideCount ?? 2;
+      if (
+        !slide1Ref.current ||
+        (slideCount >= 2 && !slide2Ref.current) ||
+        (slideCount === 3 && !slide3Ref.current)
+      ) {
+        throw new Error("Canvas carousel belum siap.");
+      }
+      setIgPostStatus(
+        slideCount === 1
+          ? "Mengupload slide 1..."
+          : slideCount === 3
+            ? "Mengupload slide 1, 2 & 3..."
+            : "Mengupload slide 1 & 2..."
+      );
+      const blobs = await Promise.all([
+        canvasToJpegBlob(slide1Ref.current),
+        ...(slideCount >= 2 && slide2Ref.current
+          ? [canvasToJpegBlob(slide2Ref.current)]
+          : []),
+        ...(slideCount === 3 && slide3Ref.current
+          ? [canvasToJpegBlob(slide3Ref.current)]
+          : []),
+      ]);
+      if (blobs.some((b) => !b)) {
+        throw new Error("Gagal merender slide.");
+      }
+
+      const ts = Date.now();
+      const uploads = await Promise.all(
+        blobs.map((b, idx) =>
+          upload(`ig-studio/${ts}-slide-${idx + 1}.jpg`, b!, {
+            access: "public",
+            handleUploadUrl: "/api/social/upload",
+          })
+        )
+      );
+      return slideCount === 1
+        ? {
+            type: "image",
+            imageUrl: uploads[0].url,
+            caption: draft.caption,
+          }
+        : {
+            type: "carousel",
+            imageUrls: uploads.map((u) => u.url),
+            caption: draft.caption,
+          };
+    }
+
+    if (draft.template === "release" || draft.template === "event") {
+      const isEventMode = draft.template === "event";
+      if (multiSlides.length <= 1) {
+        if (!releaseRef.current) {
+          throw new Error("Canvas belum siap.");
+        }
+        setIgPostStatus(
+          isEventMode
+            ? "Mengupload poster event..."
+            : "Mengupload cover release..."
+        );
+        const blob = await canvasToJpegBlob(releaseRef.current);
+        if (!blob) throw new Error("Gagal merender gambar.");
+
+        const uploaded = await upload(
+          `ig-studio/${Date.now()}-${isEventMode ? "event" : "release"}.jpg`,
+          blob,
+          {
+            access: "public",
+            handleUploadUrl: "/api/social/upload",
+          }
+        );
+        const singleTags = parseIgTagList(multiSlides[0]?.igTag);
+        return {
+          type: "image",
+          imageUrl: uploaded.url,
+          caption: draft.caption,
+          ...(singleTags.length > 0 ? { userTags: singleTags } : {}),
+        };
+      }
+
+      const ts = Date.now();
+      const uploadedUrls: string[] = [];
+      for (let i = 0; i < multiSlides.length; i++) {
+        setIgPostStatus(
+          `Merender & upload slide ${i + 1}/${multiSlides.length}...`
+        );
+        const slideCanvas = document.createElement("canvas");
+        const slideDraft = applyReleaseSlideToDraft(draft, multiSlides[i]);
+        if (isEventMode) {
+          await renderEventSlide(slideCanvas, slideDraft, palette);
+        } else {
+          await renderReleaseSlide(slideCanvas, slideDraft, palette);
+        }
+        const blob = await canvasToJpegBlob(slideCanvas);
+        if (!blob) {
+          throw new Error(`Gagal merender slide ${i + 1}.`);
+        }
+        const uploaded = await upload(
+          `ig-studio/${ts}-${isEventMode ? "event" : "release"}-${i + 1}.jpg`,
+          blob,
+          {
+            access: "public",
+            handleUploadUrl: "/api/social/upload",
+          }
+        );
+        uploadedUrls.push(uploaded.url);
+      }
+      const slideTags = multiSlides.map((s) => parseIgTagList(s.igTag));
+      return {
+        type: "carousel",
+        imageUrls: uploadedUrls,
+        caption: draft.caption,
+        ...(slideTags.some((t) => t.length > 0) ? { slideTags } : {}),
+      };
+    }
+
+    if (draft.template === "chart") {
+      if (!releaseRef.current) {
+        throw new Error("Canvas chart belum siap.");
+      }
+      setIgPostStatus("Mengupload poster Top 5 Chart...");
+      const blob = await canvasToJpegBlob(releaseRef.current);
+      if (!blob) throw new Error("Gagal merender poster chart.");
+
+      const uploaded = await upload(`ig-studio/${Date.now()}-chart.jpg`, blob, {
+        access: "public",
+        handleUploadUrl: "/api/social/upload",
+      });
+      return {
+        type: "image",
+        imageUrl: uploaded.url,
+        caption: draft.caption,
+      };
+    }
+
+    if (draft.template === "quote") {
+      if (!releaseRef.current) {
+        throw new Error("Canvas quote belum siap.");
+      }
+      setIgPostStatus("Mengupload quote...");
+      const blob = await canvasToJpegBlob(releaseRef.current);
+      if (!blob) throw new Error("Gagal merender gambar quote.");
+
+      const uploaded = await upload(`ig-studio/${Date.now()}-quote.jpg`, blob, {
+        access: "public",
+        handleUploadUrl: "/api/social/upload",
+      });
+      return {
+        type: "image",
+        imageUrl: uploaded.url,
+        caption: draft.caption,
+      };
+    }
+
+    if (!videoFileUrl) {
+      throw new Error("Pilih atau import video terlebih dahulu untuk Reels.");
+    }
+    setIgPostStatus("Merender video Reels...");
+    const rendered = await renderReelsVideoBlob();
+    setRenderProgress(null);
+    if (!rendered) throw new Error("Gagal merender video Reels.");
+
+    setIgPostStatus("Mengupload video Reels...");
+    const uploaded = await upload(
+      `ig-studio/${Date.now()}-reels.${rendered.ext}`,
+      rendered.blob,
+      {
+        access: "public",
+        handleUploadUrl: "/api/social/upload",
+      }
+    );
+    return {
+      type: "reel",
+      videoUrl: uploaded.url,
+      caption: draft.caption,
+    };
+  };
+
+  const markCurrentSelectionDone = () => {
+    if (
+      (draft.template === "release" || draft.template === "event") &&
+      multiSlides.length > 1
+    ) {
+      multiSlides.forEach((s) => {
+        if (s.articleId) markArticleDone(s.articleId);
+      });
+    } else {
+      markArticleDone(selectedId);
     }
   };
 
@@ -935,118 +1839,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     setIgPostResult(null);
 
     try {
-      let body: Record<string, unknown>;
-
-      if (draft.template === "carousel") {
-        if (!slide1Ref.current || !slide2Ref.current) {
-          throw new Error("Canvas carousel belum siap.");
-        }
-        setIgPostStatus("Mengupload slide 1 & 2...");
-        const [b1, b2] = await Promise.all([
-          canvasToJpegBlob(slide1Ref.current),
-          canvasToJpegBlob(slide2Ref.current),
-        ]);
-        if (!b1 || !b2) throw new Error("Gagal merender slide carousel.");
-
-        const ts = Date.now();
-        const [u1, u2] = await Promise.all([
-          upload(`ig-studio/${ts}-slide-1.jpg`, b1, {
-            access: "public",
-            handleUploadUrl: "/api/social/upload",
-          }),
-          upload(`ig-studio/${ts}-slide-2.jpg`, b2, {
-            access: "public",
-            handleUploadUrl: "/api/social/upload",
-          }),
-        ]);
-        body = {
-          type: "carousel",
-          imageUrls: [u1.url, u2.url],
-          caption: draft.caption,
-        };
-      } else if (draft.template === "release") {
-        if (releaseSlides.length <= 1) {
-          if (!releaseRef.current) {
-            throw new Error("Canvas release belum siap.");
-          }
-          setIgPostStatus("Mengupload cover release...");
-          const blob = await canvasToJpegBlob(releaseRef.current);
-          if (!blob) throw new Error("Gagal merender gambar release.");
-
-          const uploaded = await upload(
-            `ig-studio/${Date.now()}-release.jpg`,
-            blob,
-            {
-              access: "public",
-              handleUploadUrl: "/api/social/upload",
-            }
-          );
-          const singleTags = parseIgTagList(releaseSlides[0]?.igTag);
-          body = {
-            type: "image",
-            imageUrl: uploaded.url,
-            caption: draft.caption,
-            ...(singleTags.length > 0 ? { userTags: singleTags } : {}),
-          };
-        } else {
-          const ts = Date.now();
-          const uploadedUrls: string[] = [];
-          for (let i = 0; i < releaseSlides.length; i++) {
-            setIgPostStatus(
-              `Merender & upload slide ${i + 1}/${releaseSlides.length}...`
-            );
-            const slideCanvas = document.createElement("canvas");
-            await renderReleaseSlide(
-              slideCanvas,
-              applyReleaseSlideToDraft(draft, releaseSlides[i]),
-              palette
-            );
-            const blob = await canvasToJpegBlob(slideCanvas);
-            if (!blob) {
-              throw new Error(`Gagal merender slide ${i + 1}.`);
-            }
-            const uploaded = await upload(
-              `ig-studio/${ts}-release-${i + 1}.jpg`,
-              blob,
-              {
-                access: "public",
-                handleUploadUrl: "/api/social/upload",
-              }
-            );
-            uploadedUrls.push(uploaded.url);
-          }
-          const slideTags = releaseSlides.map((s) => parseIgTagList(s.igTag));
-          body = {
-            type: "carousel",
-            imageUrls: uploadedUrls,
-            caption: draft.caption,
-            ...(slideTags.some((t) => t.length > 0) ? { slideTags } : {}),
-          };
-        }
-      } else {
-        if (!videoFileUrl) {
-          throw new Error("Pilih atau import video terlebih dahulu untuk Reels.");
-        }
-        setIgPostStatus("Merender video Reels...");
-        const rendered = await renderReelsVideoBlob();
-        setRenderProgress(null);
-        if (!rendered) throw new Error("Gagal merender video Reels.");
-
-        setIgPostStatus("Mengupload video Reels...");
-        const uploaded = await upload(
-          `ig-studio/${Date.now()}-reels.${rendered.ext}`,
-          rendered.blob,
-          {
-            access: "public",
-            handleUploadUrl: "/api/social/upload",
-          }
-        );
-        body = {
-          type: "reel",
-          videoUrl: uploaded.url,
-          caption: draft.caption,
-        };
-      }
+      const body = await prepareInstagramPublishBody();
 
       setIgPostStatus(
         alsoPostToFacebook
@@ -1072,13 +1865,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         throw new Error(data.error || "Gagal mempublikasikan ke Instagram.");
       }
 
-      if (draft.template === "release" && releaseSlides.length > 1) {
-        releaseSlides.forEach((s) => {
-          if (s.articleId) markArticleDone(s.articleId);
-        });
-      } else {
-        markArticleDone(selectedId);
-      }
+      markCurrentSelectionDone();
       const igLabel = `@nawaknow (ID: ${data.mediaId || "-"})`;
       let successMessage = `Berhasil tayang di ${igLabel}!`;
       if (alsoPostToFacebook) {
@@ -1105,67 +1892,321 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
     }
   };
 
+  const handleScheduleToQueue = async () => {
+    if (postingIg) return;
+    if (!scheduledAtInput) {
+      setIgPostResult({
+        ok: false,
+        message: "Pilih tanggal dan jam tayang terlebih dahulu.",
+      });
+      return;
+    }
+    const targetDate = new Date(scheduledAtInput);
+    if (Number.isNaN(targetDate.getTime()) || targetDate.getTime() < Date.now()) {
+      setIgPostResult({
+        ok: false,
+        message: "Waktu jadwal harus di masa depan.",
+      });
+      return;
+    }
+
+    setPostingIg(true);
+    setIgPostResult(null);
+
+    try {
+      const body = await prepareInstagramPublishBody();
+      setIgPostStatus("Menyimpan ke antrean SocialQueue...");
+      const title =
+        draft.coverHeadline ||
+        draft.releaseLead ||
+        draft.eventTitle ||
+        draft.quoteText ||
+        draft.reelsHook ||
+        "Post Studio";
+
+      const res = await fetch("/api/social/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scheduledAt: targetDate.toISOString(),
+          title: title.slice(0, 80),
+          template: draft.template,
+          payload: { ...body, alsoPostToFacebook },
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        id?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Gagal menjadwalkan posting.");
+      }
+
+      const scheduledIds =
+        (draft.template === "release" || draft.template === "event") &&
+        multiSlides.length > 1
+          ? multiSlides
+              .map((s) => s.articleId)
+              .filter((v): v is string => Boolean(v))
+          : selectedId
+            ? [selectedId]
+            : [];
+      if (data.id && scheduledIds.length > 0) {
+        setScheduleArticleMap((prev) => {
+          const next = {
+            ...prev,
+            [data.id!]: { template: draft.template, articleIds: scheduledIds },
+          };
+          try {
+            localStorage.setItem(
+              "nawa-studio-schedule-articles-v1",
+              JSON.stringify(next)
+            );
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }
+
+      markCurrentSelectionDone();
+      setScheduleOpen(false);
+      await fetchScheduleQueue();
+      const formatted = targetDate.toLocaleString("id-ID", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      setIgPostResult({
+        ok: true,
+        message: `Masuk antrean! Akan otomatis tayang pada ${formatted} WIB.`,
+      });
+    } catch (err) {
+      setIgPostResult({
+        ok: false,
+        message:
+          err instanceof Error ? err.message : "Gagal menjadwalkan posting.",
+      });
+    } finally {
+      setPostingIg(false);
+      setIgPostStatus("");
+      setRenderProgress(null);
+    }
+  };
+
+  const handleCancelScheduled = async (id: string) => {
+    if (cancellingId) return;
+    setCancellingId(id);
+    try {
+      const res = await fetch(
+        `/api/social/schedule?id=${encodeURIComponent(id)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        const entry = scheduleArticleMap[id];
+        if (entry) {
+          unmarkArticlesDone(entry.articleIds, entry.template);
+          setScheduleArticleMap((prev) => {
+            const next = { ...prev };
+            delete next[id];
+            try {
+              localStorage.setItem(
+                "nawa-studio-schedule-articles-v1",
+                JSON.stringify(next)
+              );
+            } catch {
+              // ignore
+            }
+            return next;
+          });
+        }
+        await fetchScheduleQueue();
+      }
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  const toLocalDateTimeInput = (d: Date) => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const applySchedulePreset = (mode: "plus1h" | "plus3h" | "tmr12" | "tmr19") => {
+    const d = new Date();
+    if (mode === "plus1h") {
+      d.setHours(d.getHours() + 1, 0, 0, 0);
+    } else if (mode === "plus3h") {
+      d.setHours(d.getHours() + 3, 0, 0, 0);
+    } else {
+      d.setDate(d.getDate() + 1);
+      d.setHours(mode === "tmr12" ? 12 : 19, 0, 0, 0);
+    }
+    setScheduledAtInput(toLocalDateTimeInput(d));
+  };
+
+  const smartFreeSlots = useMemo(() => {
+    const occupied = scheduleQueue
+      .filter((i) => i.status === "PENDING" || i.status === "POSTED")
+      .map((i) => new Date(i.scheduledAt).getTime())
+      .filter((t) => !Number.isNaN(t));
+
+    const slots: { label: string; value: string }[] = [];
+    for (let dayOffset = 0; dayOffset < 7 && slots.length < 3; dayOffset++) {
+      for (const hour of [12, 19]) {
+        const candidate = new Date(nowMs);
+        candidate.setDate(candidate.getDate() + dayOffset);
+        candidate.setHours(hour, 0, 0, 0);
+        const ms = candidate.getTime();
+        if (ms < nowMs + 15 * 60 * 1000) continue;
+        const clash = occupied.some((t) => Math.abs(t - ms) < 90 * 60 * 1000);
+        if (clash) continue;
+
+        const dayLabel =
+          dayOffset === 0
+            ? "Hari ini"
+            : dayOffset === 1
+              ? "Besok"
+              : candidate.toLocaleDateString("id-ID", {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                });
+        slots.push({
+          label: `${dayLabel} ${String(hour).padStart(2, "0")}:00`,
+          value: toLocalDateTimeInput(candidate),
+        });
+        if (slots.length >= 3) break;
+      }
+    }
+    return slots;
+  }, [scheduleQueue, nowMs]);
+
+  const scheduleConflictItem = useMemo(() => {
+    if (!scheduledAtInput) return null;
+    const targetMs = new Date(scheduledAtInput).getTime();
+    if (Number.isNaN(targetMs)) return null;
+    return (
+      scheduleQueue.find((item) => {
+        if (item.status !== "PENDING") return false;
+        const ms = new Date(item.scheduledAt).getTime();
+        return !Number.isNaN(ms) && Math.abs(ms - targetMs) < 60 * 60 * 1000;
+      }) || null
+    );
+  }, [scheduledAtInput, scheduleQueue]);
+
   const handleCopyCaption = async () => {
     await navigator.clipboard.writeText(draft.caption);
     setCopiedCaption(true);
     setTimeout(() => setCopiedCaption(false), 1800);
   };
 
+  const focusEditorSection = (section: "text" | "caption" | "media" | "palette") => {
+    setOpenSections((prev) => ({ ...prev, [section]: true }));
+    requestAnimationFrame(() => {
+      const target =
+        section === "text"
+          ? textSectionRef.current
+          : section === "caption"
+            ? captionSectionRef.current
+            : section === "media"
+              ? mediaSectionRef.current
+              : paletteSectionRef.current;
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      const field = target.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+        "textarea, input[type='text']"
+      );
+      if (field) {
+        field.focus({ preventScroll: true });
+      }
+    });
+  };
+
+  const handleCanvasElementClick = (_nx: number, ny: number) => {
+    if (ny < 0.13) {
+      focusEditorSection("palette");
+      return;
+    }
+    const hasTopPhoto =
+      (draft.template === "carousel" && activeCarouselSlide === 0) ||
+      draft.template === "release" ||
+      (draft.template === "event" && !draft.eventIsCover) ||
+      draft.template === "quote";
+    if (hasTopPhoto && ny >= 0.13 && ny <= 0.56) {
+      focusEditorSection("media");
+      return;
+    }
+    focusEditorSection("text");
+  };
+
   return (
-    <div className="min-h-screen bg-[#0C0F0A] text-[#F7FFF7]">
-      {/* Studio Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0C0F0A]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+    <div className="min-h-screen bg-[#0C0F0A] text-[#F7FFF7] selection:bg-[#B9F005] selection:text-[#0C0F0A]">
+      {/* Studio Top Bar — Swiss Broadcast Console */}
+      <header className="sticky top-0 z-30 border-b border-white/15 bg-[#0C0F0A]/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1640px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-5">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1.5 text-xs font-medium text-[#F7FFF7]/80 transition hover:border-white/30 hover:text-white"
+              className="inline-flex items-center gap-1.5 border border-white/15 bg-[#11140E] px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F7FFF7]/80 transition hover:border-[#B9F005] hover:text-[#B9F005]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Web
             </Link>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-heading text-base font-bold tracking-tight">
-                  Nawaknow Studio
+            <div className="flex items-center gap-2.5 border-l border-white/10 pl-3">
+              <span className="font-heading text-sm font-bold tracking-tight text-white">
+                Nawaknow Studio
+              </span>
+              {scheduleQueue.some((i) => i.status === "PENDING") && (
+                <span className="inline-flex items-center gap-1 bg-[#B9F005]/15 px-2 py-0.5 text-[11px] font-medium text-[#B9F005]">
+                  <CalendarClock className="h-3 w-3" />
+                  {scheduleQueue.filter((i) => i.status === "PENDING").length} antrean
                 </span>
-                <span className="rounded bg-[#B9F005] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0C0F0A]">
-                  Auto
-                </span>
-              </div>
-              <p className="text-xs text-[#F7FFF7]/55">
-                Pilih artikel → ganti warna palet → langsung export PNG / Reels
-              </p>
+              )}
             </div>
           </div>
 
-          {/* Template Switcher */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] p-1">
+          {/* Template Switcher (clean single-row, dimensions in tooltip) */}
+          <div className="flex max-w-full items-center gap-1 overflow-x-auto bg-[#11140E] p-1">
             {TEMPLATE_OPTIONS.map((tpl) => {
               const active = draft.template === tpl.id;
               return (
                 <button
                   key={tpl.id}
                   type="button"
+                  title={`${tpl.label} (${tpl.size})`}
                   onClick={() =>
-                    setDraft((prev) => ({ ...prev, template: tpl.id }))
+                    setDraft((prev) => {
+                      if (tpl.id === "event") {
+                        const s = eventSlides[activeEventIndex] || eventSlides[0];
+                        return s
+                          ? { ...applyReleaseSlideToDraft(prev, s), template: "event" }
+                          : { ...prev, template: "event" };
+                      }
+                      if (tpl.id === "release") {
+                        const s = releaseSlides[activeReleaseIndex] || releaseSlides[0];
+                        return s
+                          ? { ...applyReleaseSlideToDraft(prev, s), template: "release" }
+                          : { ...prev, template: "release" };
+                      }
+                      if (tpl.id === "chart") {
+                        if (!prev.chartEntries || prev.chartEntries.length === 0) {
+                          void loadTop5ChartData();
+                        }
+                        return { ...prev, template: "chart" };
+                      }
+                      return { ...prev, template: tpl.id };
+                    })
                   }
-                  className={`rounded-md px-3 py-1.5 text-left transition ${
+                  className={`shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9F005] ${
                     active
-                      ? "bg-[#B9F005] text-[#0C0F0A]"
-                      : "text-[#F7FFF7]/75 hover:bg-white/5 hover:text-white"
+                      ? "border-[#B9F005] bg-white/[0.08] text-white"
+                      : "border-transparent text-white/70 hover:bg-white/[0.05] hover:text-white"
                   }`}
                 >
-                  <div className="text-xs font-semibold leading-tight">
-                    {tpl.label}
-                  </div>
-                  <div
-                    className={`text-[10px] ${
-                      active ? "text-[#0C0F0A]/75" : "text-[#F7FFF7]/45"
-                    }`}
-                  >
-                    {tpl.size}
-                  </div>
+                  {tpl.label}
                 </button>
               );
             })}
@@ -1173,335 +2214,504 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[1440px] grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
-        {/* LEFT COLUMN: Article Picker + Palette + Copy Editor */}
-        <section className="space-y-5 lg:col-span-5">
-          {/* 1. Article Feed Picker */}
-          <div className="rounded-xl border border-white/10 bg-[#141711] p-4">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#B9F005]">
-                <Sparkles className="h-3.5 w-3.5" />
-                1. Sumber Artikel ({filteredArticles.length})
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  title="Tarik artikel terbaru dari Sheet & RSS"
-                  disabled={refreshingFeed}
-                  onClick={() => void handleRefreshFeed()}
-                  className="mr-1 inline-flex items-center gap-1 rounded border border-white/15 px-1.5 py-0.5 text-[10px] font-medium text-white/75 transition hover:border-[#B9F005] hover:text-white disabled:opacity-50"
-                >
-                  <RefreshCw
-                    className={`h-3 w-3 ${refreshingFeed ? "animate-spin" : ""}`}
-                  />
-                  Refresh
-                </button>
-                {["All", "News", "Releases", "Gigs"].map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`rounded px-2 py-0.5 text-[11px] font-medium transition ${
-                      categoryFilter === cat
-                        ? "bg-white/15 text-white"
-                        : "text-white/50 hover:text-white/80"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
+      <main className="mx-auto max-w-[1640px] px-4 py-3 sm:px-5">
+        <div className="grid grid-cols-1 gap-4 lg:h-[calc(100vh-84px)] lg:grid-cols-12 lg:overflow-hidden">
+        {/* COL 1 (LEFT): Sumber Artikel — single panel border, clean inner tones */}
+        <section className="flex flex-col border border-white/10 bg-[#11140E] lg:col-span-3 lg:h-full lg:overflow-hidden">
+          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4">
+            <h2 className="text-xs font-semibold text-white">
+              Artikel ({filteredArticles.length})
+            </h2>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                title="Tarik artikel terbaru dari Sheet"
+                disabled={refreshingFeed}
+                onClick={() => void handleRefreshFeed(false)}
+                className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${refreshingFeed ? "animate-spin" : ""}`}
+                />
+                Refresh
+              </button>
+              <button
+                type="button"
+                title="Tarik juga Apple Music ID Top Chart & Pitchfork/NME/Stereogum"
+                disabled={refreshingFeed}
+                onClick={() => void handleRefreshFeed(true)}
+                className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-white/80 transition hover:bg-white/10 hover:text-[#B9F005] disabled:opacity-50"
+              >
+                + Radar
+              </button>
             </div>
+          </div>
 
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1 rounded-md border border-white/10 bg-[#0C0F0A] p-0.5">
+          <div className="flex flex-1 flex-col overflow-hidden p-4 pt-3">
+            {/* Unified Filter Bar (no duplicate All/Semua, sentence case, tone-based) */}
+            <div className="mb-3 shrink-0 space-y-2">
+              <div className="grid grid-cols-4 gap-1 bg-[#0C0F0A] p-1">
                 {(
                   [
-                    { id: "pending", label: "Belum Dibuat" },
-                    { id: "all", label: "Semua" },
-                    { id: "done", label: "Done" },
+                    { id: "All", label: "Semua" },
+                    { id: "News", label: "News" },
+                    { id: "Releases", label: "Rilis" },
+                    { id: "Gigs", label: "Gigs" },
                   ] as const
-                ).map((tab) => (
+                ).map((cat) => (
                   <button
-                    key={tab.id}
+                    key={cat.id}
                     type="button"
-                    onClick={() => setStatusFilter(tab.id)}
-                    className={`rounded px-2 py-0.5 text-[10px] font-medium transition ${
-                      statusFilter === tab.id
-                        ? "bg-[#B9F005] text-[#0C0F0A]"
-                        : "text-white/60 hover:text-white"
+                    onClick={() => setCategoryFilter(cat.id)}
+                    className={`cursor-pointer py-1 text-center text-[11px] font-medium transition ${
+                      categoryFilter === cat.id
+                        ? "bg-white/15 text-white"
+                        : "text-white/55 hover:text-white"
                     }`}
                   >
-                    {tab.label}
+                    {cat.label}
                   </button>
                 ))}
               </div>
-              <span className="text-[10px] text-white/45">
-                {doneIds.length} selesai
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-0.5 bg-[#0C0F0A] p-0.5">
+                  {(
+                    [
+                      { id: "pending", label: "Belum" },
+                      { id: "all", label: "Semua" },
+                      { id: "done", label: "Selesai" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.id)}
+                      className={`cursor-pointer px-2 py-1 text-[11px] font-medium transition ${
+                        statusFilter === tab.id
+                          ? "bg-[#B9F005] text-[#0C0F0A]"
+                          : "text-white/55 hover:text-white"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {statusFilter === "pending" && filteredArticles.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const tplLabel =
+                          TEMPLATE_OPTIONS.find((t) => t.id === draft.template)
+                            ?.label || draft.template;
+                        if (
+                          !window.confirm(
+                            `Tandai ${filteredArticles.length} artikel sebagai Selesai di format ${tplLabel}?`
+                          )
+                        ) {
+                          return;
+                        }
+                        const idsToMark = filteredArticles.map((a) => a.id);
+                        setDoneByFormat((prev) => {
+                          const current = prev[draft.template] || [];
+                          const nextList = Array.from(
+                            new Set([...current, ...idsToMark])
+                          );
+                          try {
+                            localStorage.setItem(
+                              `nawa-studio-done-v2-${draft.template}`,
+                              JSON.stringify(nextList)
+                            );
+                          } catch {
+                            // ignore
+                          }
+                          return { ...prev, [draft.template]: nextList };
+                        });
+                      }}
+                      className="cursor-pointer bg-white/[0.05] px-2 py-1 text-[11px] font-medium text-white/65 transition hover:text-white"
+                      title="Tandai semua yang tampil sebagai selesai"
+                    >
+                      Tandai selesai
+                    </button>
+                  )}
+                  <select
+                    aria-label="Filter rentang waktu"
+                    value={dateFilter}
+                    onChange={(e) =>
+                      setDateFilter(e.target.value as "7d" | "30d" | "all")
+                    }
+                    className="cursor-pointer bg-[#0C0F0A] px-2 py-1 text-[11px] font-medium text-white/80 focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                  >
+                    <option value="all">Semua waktu</option>
+                    <option value="7d">7 hari</option>
+                    <option value="30d">30 hari</option>
+                  </select>
+                </div>
+              </div>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-white/40" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari judul, artis, atau gigs..."
+                  className="w-full bg-[#0C0F0A] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-white/40 focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                />
+              </div>
             </div>
 
-            <div className="relative mb-3">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-white/40" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari judul berita, artis, atau gigs..."
-                className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-white/40 focus:border-[#B9F005] focus:outline-none"
-              />
-            </div>
-
-            <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
-              {filteredArticles.map((item) => {
+            <div className="min-h-[240px] flex-1 space-y-1 overflow-y-auto bg-[#0C0F0A] p-1.5 pb-4">
+              {filteredArticles.length === 0 ? (
+                <div className="flex h-full min-h-[200px] flex-col items-center justify-center px-4 py-8 text-center">
+                  <Search className="mb-2.5 h-6 w-6 text-white/35" />
+                  <p className="text-xs font-medium text-white/80">
+                    Tidak ada artikel yang cocok
+                  </p>
+                  <p className="mt-1 text-[11px] text-white/55">
+                    Ubah filter atau tarik data terbaru dari feed.
+                  </p>
+                  <div className="mt-4 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategoryFilter("All");
+                        setStatusFilter("all");
+                        setDateFilter("all");
+                        setSearchQuery("");
+                      }}
+                      className="cursor-pointer bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/20"
+                    >
+                      Reset filter
+                    </button>
+                    <button
+                      type="button"
+                      disabled={refreshingFeed}
+                      onClick={() => void handleRefreshFeed(false)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/80 transition hover:bg-white/15 hover:text-white disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-3 w-3 ${refreshingFeed ? "animate-spin" : ""}`}
+                      />
+                      Refresh
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                filteredArticles.map((item) => {
                 const isSelected = item.id === selectedId;
                 const isDone = doneSet.has(item.id);
                 return (
                   <div
                     key={item.id}
-                    className={`flex w-full items-start gap-2 rounded-lg border p-2 transition ${
+                    className={`group flex w-full items-start gap-2 border-l-2 p-2 transition ${
                       isSelected
-                        ? "border-[#B9F005]/70 bg-[#B9F005]/10"
-                        : "border-white/5 bg-[#0C0F0A]/60 hover:border-white/20"
-                    }`}
+                        ? "border-l-[#B9F005] bg-[#B9F005]/10"
+                        : "border-l-transparent bg-transparent hover:bg-white/[0.04]"
+                    } ${isDone && !isSelected ? "opacity-50" : ""}`}
                   >
                     <button
                       type="button"
                       onClick={() => handleSelectArticle(item)}
-                      className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                      className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 text-left"
                     >
                       {item.imageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={item.imageUrl}
                           alt=""
-                          className="h-11 w-14 shrink-0 rounded object-cover"
+                          className="h-11 w-14 shrink-0 object-cover"
                         />
                       ) : (
-                        <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded bg-white/5 text-[10px] text-white/30">
+                        <div className="flex h-11 w-14 shrink-0 items-center justify-center bg-white/5 text-[10px] text-white/30">
                           No Img
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/80">
-                            {item.category}
-                          </span>
-                          {isDone && (
-                            <span className="rounded bg-[#B9F005]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#B9F005]">
-                              Done
-                            </span>
-                          )}
-                          <span className="truncate text-[10px] text-white/45">
-                            {item.source}
-                          </span>
-                        </div>
-                        <p className="mt-1 line-clamp-2 text-xs font-medium leading-snug text-white">
+                        <p className="line-clamp-2 text-xs font-medium leading-snug text-white">
                           {item.title}
+                        </p>
+                        <p className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-white/70">
+                          {!isDone && (
+                            <span
+                              className="inline-block h-1.5 w-1.5 shrink-0 bg-[#B9F005]"
+                              title="Belum dibuat"
+                            />
+                          )}
+                          <span className="truncate">
+                            {item.category}
+                            {item.source &&
+                            !item.source.toLowerCase().includes("redaksi nawaknow")
+                              ? ` · ${item.source}`
+                              : ""}
+                            {item.publishedAt
+                              ? ` · ${formatRelativeAge(item.publishedAt, nowMs)}`
+                              : ""}
+                          </span>
                         </p>
                       </div>
                     </button>
-                    <div className="mt-1 flex shrink-0 items-center gap-1">
-                      {draft.template === "release" && (
+                    <div className="mt-0.5 flex shrink-0 items-center gap-1">
+                      {(draft.template === "release" || draft.template === "event") && (
                         <button
                           type="button"
                           disabled={releaseSlides.length >= 10}
-                          title="Tambahkan sebagai slide baru di carousel NAWRELEASE!"
+                          title="Tambahkan sebagai slide baru di carousel"
                           onClick={() => handleAddArticleToReleaseCarousel(item)}
-                          className="inline-flex h-6 items-center gap-0.5 rounded border border-[#FF8E72]/50 bg-[#FF8E72]/10 px-1.5 text-[10px] font-semibold text-[#FF8E72] transition hover:bg-[#FF8E72] hover:text-[#0C0F0A] disabled:opacity-40"
+                          className="inline-flex h-6 cursor-pointer items-center gap-0.5 bg-white/[0.08] px-1.5 text-[10px] font-medium text-white/85 transition hover:bg-[#B9F005] hover:text-[#0C0F0A] disabled:opacity-40"
                         >
                           <Plus className="h-3 w-3" />
                           Slide
                         </button>
                       )}
-                      <button
-                        type="button"
-                        title={isDone ? "Tandai belum dibuat" : "Tandai Done"}
-                        onClick={() => toggleArticleDone(item.id)}
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded border transition ${
-                          isDone
-                            ? "border-[#B9F005] bg-[#B9F005] text-[#0C0F0A]"
-                            : "border-white/15 text-white/40 hover:border-white/40 hover:text-white"
-                        }`}
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                      </button>
+                      {!isDone ? (
+                        <button
+                          type="button"
+                          title="Tandai selesai"
+                          onClick={() => toggleArticleDone(item.id)}
+                          className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center text-white/45 opacity-0 transition hover:text-[#B9F005] group-hover:opacity-100"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          title="Kembalikan ke belum dibuat"
+                          onClick={() => toggleArticleDone(item.id)}
+                          className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center text-white/35 opacity-0 transition hover:text-white group-hover:opacity-100"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
-              })}
+              })
+              )}
             </div>
           </div>
+        </section>
 
-          {/* 2. Nawaknow Brand Color Palette Switcher */}
-          <div className="rounded-xl border border-white/10 bg-[#141711] p-4">
-            <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#B9F005]">
-              <Palette className="h-3.5 w-3.5" />
-              2. Palet Warna Slide
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {PALETTE_PRESETS.map((preset) => {
-                const active = palette.id === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => setPalette(preset)}
-                    className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition ${
-                      active
-                        ? "border-[#B9F005] bg-[#B9F005]/10 text-white"
-                        : "border-white/10 bg-[#0C0F0A] text-white/75 hover:border-white/25"
-                    }`}
-                  >
-                    <span className="flex shrink-0 -space-x-1">
-                      <span
-                        className="h-4 w-4 rounded-full border border-white/25"
-                        style={{ backgroundColor: preset.primaryBg }}
-                      />
-                      <span
-                        className="h-4 w-4 rounded-full border border-white/25"
-                        style={{ backgroundColor: preset.slide2BodyBg }}
-                      />
-                    </span>
-                    <span className="truncate font-medium">{preset.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Custom Brand Swatch Overrides */}
-            <div className="mt-3 grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
-              <div>
-                <p className="mb-1.5 text-[11px] text-white/55">
-                  Warna Pita / Bar Utama
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {NAWA_COLORS.map((c) => (
-                    <button
-                      key={`primary-${c.id}`}
-                      type="button"
-                      title={c.name}
-                      onClick={() =>
-                        setPalette((prev) => ({
-                          ...prev,
-                          id: "custom",
-                          primaryBg: c.hex,
-                          primaryText: c.contrastText,
-                          slide2HeaderBg: c.hex,
-                          slide2HeaderText: c.contrastText,
-                          reelsBoxBg: c.hex,
-                          reelsBoxText: c.contrastText,
-                        }))
-                      }
-                      className={`h-6 w-6 rounded-full border transition ${
-                        palette.primaryBg === c.hex
-                          ? "scale-110 border-white ring-2 ring-[#B9F005]"
-                          : "border-white/25 hover:scale-105"
-                      }`}
-                      style={{ backgroundColor: c.hex }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p className="mb-1.5 text-[11px] text-white/55">
-                  Background Slide 2
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {NAWA_COLORS.slice(0, 4).map((c) => (
-                    <button
-                      key={`s2-${c.id}`}
-                      type="button"
-                      title={c.name}
-                      onClick={() =>
-                        setPalette((prev) => ({
-                          ...prev,
-                          id: "custom",
-                          slide2BodyBg: c.hex,
-                          slide2BodyText: c.contrastText,
-                        }))
-                      }
-                      className={`h-6 w-6 rounded-full border transition ${
-                        palette.slide2BodyBg === c.hex
-                          ? "scale-110 border-white ring-2 ring-[#B9F005]"
-                          : "border-white/25 hover:scale-105"
-                      }`}
-                      style={{ backgroundColor: c.hex }}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
+        {/* COL 3 (RIGHT): Unified Scrollable Accordion Editor (Teks, Caption, Foto & Posisi, Palet) */}
+        <section className="flex flex-col border border-white/10 bg-[#11140E] lg:order-3 lg:col-span-4 lg:h-full lg:overflow-hidden">
+          <div className="flex h-11 shrink-0 items-center justify-between border-b border-white/10 px-4">
+            <h2 className="text-xs font-semibold text-white">Editor</h2>
+            <span className="text-[11px] text-white/65">
+              {draft.template === "carousel"
+                ? `Slide ${activeCarouselSlide + 1}`
+                : draft.template === "release" || draft.template === "event"
+                  ? `Slide ${activeMultiIndex + 1}/${multiSlides.length}`
+                  : TEMPLATE_OPTIONS.find((t) => t.id === draft.template)?.label}
+            </span>
           </div>
 
-          {/* 3. Content & Media Upload */}
-          <div className="space-y-3 rounded-xl border border-white/10 bg-[#141711] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#B9F005]">
-                <Layers className="h-3.5 w-3.5" />
-                3. Konten & Foto
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setShowAiKeyInput((v) => !v)}
-                  className="rounded border border-white/15 px-2 py-1 text-[10px] font-medium text-white/70 transition hover:border-white/35 hover:text-white"
-                >
-                  {aiApiKey.trim() ? "AI Key ✓" : "AI Key"}
-                </button>
-                <button
-                  type="button"
-                  disabled={generatingAi}
-                  onClick={() => void handleGenerateAiCopy()}
-                  className="inline-flex items-center gap-1 rounded bg-[#B9F005] px-2.5 py-1 text-[11px] font-bold text-[#0C0F0A] transition hover:bg-[#B9F005]/90 disabled:opacity-50"
-                >
-                  {generatingAi ? (
-                    <>
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                      Generating...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-3 w-3" />
-                      AI Rewrite Hook & Copy
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {showAiKeyInput && (
-              <div className="rounded-lg border border-white/10 bg-[#0C0F0A] p-2.5">
-                <label className="mb-1 block text-[10px] text-white/60">
-                  API Key (Gemini AIza... / Groq gsk_... / Clario) — disimpan di browser
-                </label>
-                <input
-                  type="password"
-                  value={aiApiKey}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setAiApiKey(val);
-                    try {
-                      localStorage.setItem("nawa-studio-ai-key", val);
-                    } catch {
-                      // ignore
-                    }
-                  }}
-                  placeholder="Tempel API key di sini (opsional jika sudah di .env.local)"
-                  className="w-full rounded border border-white/15 bg-[#141711] px-2.5 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+          <div
+            ref={editorScrollRef}
+            className="flex-1 space-y-2 overflow-y-auto p-3 pb-8"
+          >
+            {/* SECTION 1: TEKS */}
+            <div ref={textSectionRef} className="bg-[#151911]">
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenSections((p) => ({ ...p, text: !p.text }))
+                }
+                className="flex w-full cursor-pointer items-center justify-between px-3 py-2.5 text-left transition hover:bg-white/[0.04]"
+              >
+                <span className="text-xs font-semibold text-white">Teks</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-white/65 transition-transform ${
+                    openSections.text ? "rotate-180" : ""
+                  }`}
                 />
+              </button>
+              {openSections.text && (
+                <div className="space-y-4 px-3 pb-3 pt-1">
+                  <div className="relative flex items-center justify-between gap-2 bg-[#0C0F0A] px-3 py-2">
+                    <span className="text-[11px] text-white/80">
+                      Bantu tulis otomatis
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {aiApiKey.trim() && (
+                        <span
+                          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/75"
+                          title="API Key tersimpan di browser"
+                        >
+                          <span className="h-1.5 w-1.5 bg-[#B9F005]" />
+                          Key siap
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowAiKeyInput((v) => !v)}
+                        className="cursor-pointer bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-white/80 transition hover:bg-white/10 hover:text-white"
+                        title="Atur API Key Gemini / Groq / Clario"
+                      >
+                        Atur Key
+                      </button>
+                      <button
+                        type="button"
+                        disabled={generatingAi}
+                        onClick={() => void handleGenerateAiCopy()}
+                        className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.1] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#B9F005] hover:text-[#0C0F0A] disabled:opacity-50"
+                      >
+                        {generatingAi ? (
+                          <>
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                            Menulis...
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-3 w-3" />
+                            AI Rewrite
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {showAiKeyInput && (
+                    <div className="relative z-30">
+                      <div className="absolute right-0 top-0 w-72 bg-[#0C0F0A] p-3 shadow-2xl ring-1 ring-white/20">
+                        <div className="mb-1.5 flex items-center justify-between">
+                          <label className="text-[11px] font-medium text-white/80">
+                            API Key (Gemini / Groq / Clario)
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setShowAiKeyInput(false)}
+                            className="cursor-pointer text-[11px] text-white/60 hover:text-white"
+                          >
+                            Tutup
+                          </button>
+                        </div>
+                        <input
+                          type="password"
+                          value={aiApiKey}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setAiApiKey(val);
+                            try {
+                              localStorage.setItem("nawa-studio-ai-key", val);
+                            } catch {
+                              // ignore
+                            }
+                          }}
+                          placeholder="Tempel API key di sini..."
+                          className="w-full bg-[#11140E] px-2.5 py-1.5 text-xs text-white placeholder:text-white/40 focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {aiError && (
+                    <p className="text-[11px] text-[#FF8E72]">{aiError}</p>
+                  )}
+
+                  <div className="space-y-4">
+
+            {false && (
+              <div className="space-y-3 pt-1">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {PALETTE_PRESETS.map((preset) => {
+                    const active = palette.id === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setPalette(preset)}
+                        className={`flex items-center gap-2 rounded-none border px-2.5 py-2 text-left text-xs transition ${
+                          active
+                            ? "border-[#B9F005] bg-[#B9F005]/10 text-white"
+                            : "border-white/15 bg-[#0C0F0A] text-white/75 hover:border-white/25"
+                        }`}
+                      >
+                        <span className="flex shrink-0 -space-x-1">
+                          <span
+                            className="h-4 w-4 rounded-full border border-white/25"
+                            style={{ backgroundColor: preset.primaryBg }}
+                          />
+                          <span
+                            className="h-4 w-4 rounded-full border border-white/25"
+                            style={{ backgroundColor: preset.slide2BodyBg }}
+                          />
+                        </span>
+                        <span className="truncate font-medium">{preset.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 border-t border-white/15 pt-3">
+                  <div>
+                    <p className="mb-1.5 text-[11px] text-white/55">
+                      Warna Pita / Bar Utama
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {NAWA_COLORS.map((c) => (
+                        <button
+                          key={`primary-${c.id}`}
+                          type="button"
+                          title={c.name}
+                          onClick={() =>
+                            setPalette((prev) => ({
+                              ...prev,
+                              id: "custom",
+                              primaryBg: c.hex,
+                              primaryText: c.contrastText,
+                              slide2HeaderBg: c.hex,
+                              slide2HeaderText: c.contrastText,
+                              reelsBoxBg: c.hex,
+                              reelsBoxText: c.contrastText,
+                            }))
+                          }
+                          className={`h-6 w-6 cursor-pointer rounded-none border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9F005] ${
+                            palette.primaryBg === c.hex
+                              ? "border-white ring-2 ring-[#B9F005]"
+                              : "border-white/25 hover:border-white/60"
+                          }`}
+                          style={{ backgroundColor: c.hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="mb-1.5 text-[11px] text-white/55">
+                      Background Slide 2
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {NAWA_COLORS.slice(0, 4).map((c) => (
+                        <button
+                          key={`s2-${c.id}`}
+                          type="button"
+                          title={c.name}
+                          onClick={() =>
+                            setPalette((prev) => ({
+                              ...prev,
+                              id: "custom",
+                              slide2BodyBg: c.hex,
+                              slide2BodyText: c.contrastText,
+                            }))
+                          }
+                          className={`h-6 w-6 cursor-pointer rounded-none border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9F005] ${
+                            palette.slide2BodyBg === c.hex
+                              ? "border-white ring-2 ring-[#B9F005]"
+                              : "border-white/25 hover:border-white/60"
+                          }`}
+                          style={{ backgroundColor: c.hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
-            {aiError && (
-              <p className="text-[11px] text-[#FF8E72]">{aiError}</p>
-            )}
-
-            {/* Image Uploaders */}
+            {false && (
+              <div className="space-y-3 pt-1">
+                {/* Image Uploaders */}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-white/20 bg-[#0C0F0A] px-3 py-2 text-xs text-white/80 transition hover:border-[#B9F005]">
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-none border border-dashed border-white/20 bg-[#0C0F0A] px-3 py-2 text-xs text-white/80 transition hover:border-[#B9F005]">
                 <ImagePlus className="h-4 w-4 text-[#B9F005]" />
                 <span>Upload Foto Utama</span>
                 <input
@@ -1512,24 +2722,63 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 />
               </label>
 
-              {draft.template === "carousel" && (
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-white/20 bg-[#0C0F0A] px-3 py-2 text-xs text-white/80 transition hover:border-[#B9F005]">
-                  <ImagePlus className="h-4 w-4 text-[#FF8E72]" />
-                  <span>Foto Slide 2 (Opsional)</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => handleImageUpload(e, "secondaryImageUrl")}
-                  />
-                </label>
+              {draft.template === "carousel" && (draft.carouselSlideCount ?? 2) >= 2 && (
+                <>
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-none border border-dashed border-white/20 bg-[#0C0F0A] px-3 py-2 text-xs text-white/80 transition hover:border-[#B9F005]">
+                    <ImagePlus className="h-4 w-4 text-[#FF8E72]" />
+                    <span>Foto Slide 2 (Opsional)</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleImageUpload(e, "secondaryImageUrl")}
+                    />
+                  </label>
+                  {draft.carouselSlideCount === 3 && (
+                    <label className="flex cursor-pointer items-center justify-center gap-2 rounded-none border border-dashed border-white/20 bg-[#0C0F0A] px-3 py-2 text-xs text-white/80 transition hover:border-[#B9F005] sm:col-span-2">
+                      <ImagePlus className="h-4 w-4 text-[#B9F005]" />
+                      <span>Foto Slide 3 (Opsional — beda gambar)</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleImageUpload(e, "thirdImageUrl")}
+                      />
+                    </label>
+                  )}
+                </>
               )}
             </div>
 
             {/* Photo Framing Controls */}
-            <div className="grid grid-cols-3 gap-3 rounded-lg border border-white/10 bg-[#0C0F0A]/70 p-2.5">
+            <div className="space-y-3 bg-[#0C0F0A] p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-white/85">
+                  Posisi &amp; ukuran foto
+                </span>
+                <button
+                  type="button"
+                  disabled={
+                    draft.photoX === 0.5 &&
+                    draft.photoY === 0.35 &&
+                    draft.photoZoom === 1
+                  }
+                  onClick={() =>
+                    setDraft((p) => ({
+                      ...p,
+                      photoX: 0.5,
+                      photoY: 0.35,
+                      photoZoom: 1,
+                    }))
+                  }
+                  className="cursor-pointer text-[11px] font-medium text-white/75 transition hover:text-[#B9F005] disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  Reset
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
               <div>
-                <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                <div className="mb-1 flex justify-between text-[11px] text-white/75">
                   <span>Geser X</span>
                   <span>{Math.round(draft.photoX * 100)}%</span>
                 </div>
@@ -1546,7 +2795,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 />
               </div>
               <div>
-                <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                <div className="mb-1 flex justify-between text-[11px] text-white/75">
                   <span>Geser Y</span>
                   <span>{Math.round(draft.photoY * 100)}%</span>
                 </div>
@@ -1563,7 +2812,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 />
               </div>
               <div>
-                <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                <div className="mb-1 flex justify-between text-[11px] text-white/75">
                   <span>Zoom</span>
                   <span>{draft.photoZoom.toFixed(1)}x</span>
                 </div>
@@ -1583,35 +2832,37 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 />
               </div>
             </div>
+            </div>
 
             {/* Text Position & Size Controls */}
-            <div className="space-y-2 rounded-lg border border-white/10 bg-[#0C0F0A]/70 p-2.5">
+            <div className="space-y-3 bg-[#0C0F0A] p-3">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/60">
-                  Posisi &amp; Ukuran Teks
+                <span className="text-xs font-medium text-white/85">
+                  Posisi &amp; ukuran teks
                 </span>
-                {(draft.textOffsetX !== 0 ||
-                  draft.textOffsetY !== 0 ||
-                  draft.textSizeScale !== 1) && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft((p) => ({
-                        ...p,
-                        textOffsetX: 0,
-                        textOffsetY: 0,
-                        textSizeScale: 1,
-                      }))
-                    }
-                    className="text-[10px] font-medium text-[#B9F005] hover:underline"
-                  >
-                    Reset
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={
+                    draft.textOffsetX === 0 &&
+                    draft.textOffsetY === 0 &&
+                    draft.textSizeScale === 1
+                  }
+                  onClick={() =>
+                    setDraft((p) => ({
+                      ...p,
+                      textOffsetX: 0,
+                      textOffsetY: 0,
+                      textSizeScale: 1,
+                    }))
+                  }
+                  className="cursor-pointer text-[11px] font-medium text-white/75 transition hover:text-[#B9F005] disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  Reset
+                </button>
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <div className="mb-1 flex justify-between text-[10px] text-white/55">
+                  <div className="mb-1 flex justify-between text-[11px] text-white/75">
                     <span>Teks X</span>
                     <span>{draft.textOffsetX}px</span>
                   </div>
@@ -1672,87 +2923,470 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 </div>
               </div>
             </div>
+              </div>
+            )}
 
+            {true && (
+              <div className="space-y-4">
             {draft.template === "carousel" && (
               <>
-                <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
-                    Headline Slide 1
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={draft.coverHeadline}
-                    onChange={(e) =>
-                      setDraft((p) => ({ ...p, coverHeadline: e.target.value }))
-                    }
-                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
-                  />
+                {(activeCarouselSlide === 0 || (draft.carouselSlideCount ?? 2) === 1) && (
+                  <>
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <label className="text-xs font-medium text-white/85">
+                          Headline Slide 1
+                        </label>
+                        <span
+                          className={`text-[11px] font-medium ${
+                            draft.coverHeadline.length > 110
+                              ? "text-[#FF8E72]"
+                              : "text-white/65"
+                          }`}
+                        >
+                          {draft.coverHeadline.length} / 110
+                        </span>
+                      </div>
+                      <textarea
+                        rows={Math.max(2, Math.min(6, Math.ceil((draft.coverHeadline?.length || 20) / 42)))}
+                        style={{ fieldSizing: "content" } as React.CSSProperties}
+                        value={draft.coverHeadline}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, coverHeadline: e.target.value }))
+                        }
+                        className="w-full resize-none bg-[#0C0F0A] px-3 py-2 text-xs leading-relaxed text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1.5 block text-xs font-medium text-white/85">
+                          Badge Kategori
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.category}
+                          onChange={(e) =>
+                            setDraft((p) => ({ ...p, category: e.target.value }))
+                          }
+                          className="w-full bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-medium text-white/85">
+                          Label Sumber
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.sourceLabel}
+                          onChange={(e) =>
+                            setDraft((p) => ({ ...p, sourceLabel: e.target.value }))
+                          }
+                          className="w-full bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 bg-[#0C0F0A] p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-white/85">
+                          Foto &amp; Palet Cover
+                        </span>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/20">
+                          <ImagePlus className="h-3.5 w-3.5 text-[#B9F005]" />
+                          <span>Ganti Foto</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => handleImageUpload(e, "imageUrl")}
+                          />
+                        </label>
+                      </div>
+                      <div>
+                        <div className="mb-1 flex justify-between text-[11px] text-white/75">
+                          <span>Posisi Vertikal Foto</span>
+                          <span>{Math.round(draft.photoY * 100)}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.02}
+                          value={draft.photoY}
+                          onChange={(e) =>
+                            setDraft((p) => ({
+                              ...p,
+                              photoY: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-[#B9F005]"
+                        />
+                      </div>
+                      <div>
+                        <p className="mb-1.5 text-[11px] text-white/75">
+                          Palet Warna
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {PALETTE_PRESETS.map((preset) => {
+                            const active = palette.id === preset.id;
+                            return (
+                              <button
+                                key={`quick-${preset.id}`}
+                                type="button"
+                                title={preset.name}
+                                onClick={() => setPalette(preset)}
+                                className={`flex h-7 cursor-pointer items-center gap-1.5 px-2 text-[11px] font-medium transition ${
+                                  active
+                                    ? "bg-white/15 text-white ring-1 ring-[#B9F005]"
+                                    : "bg-[#11140E] text-white/75 hover:text-white"
+                                }`}
+                              >
+                                <span
+                                  className="h-3 w-3 shrink-0"
+                                  style={{ backgroundColor: preset.primaryBg }}
+                                />
+                                <span>{preset.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {activeCarouselSlide === 1 && (draft.carouselSlideCount ?? 2) >= 2 && (
+                  <>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-white/85">
+                        Subjudul Slide 2
+                      </label>
+                      <textarea
+                        rows={Math.max(1, Math.min(4, Math.ceil((draft.detailSubheading?.length || 16) / 42)))}
+                        style={{ fieldSizing: "content" } as React.CSSProperties}
+                        value={draft.detailSubheading}
+                        onChange={(e) =>
+                          setDraft((p) => ({
+                            ...p,
+                            detailSubheading: e.target.value,
+                          }))
+                        }
+                        className="w-full resize-none bg-[#0C0F0A] px-3 py-2 text-xs leading-relaxed text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-white/85">
+                        Poin Bullet Slide 2 (1 baris = 1 poin)
+                      </label>
+                      <textarea
+                        rows={Math.max(4, Math.min(12, (draft.bulletsText?.split("\n").length || 3) + 1))}
+                        style={{ fieldSizing: "content" } as React.CSSProperties}
+                        value={draft.bulletsText}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, bulletsText: e.target.value }))
+                        }
+                        className="w-full resize-none bg-[#0C0F0A] px-3 py-2 text-xs leading-relaxed text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                      />
+                    </div>
+
+                    {(draft.carouselSlideCount ?? 2) === 2 && (
+                      <div>
+                        <label className="mb-1.5 block text-xs font-medium text-white/85">
+                          Paragraf Bawah Slide 2
+                        </label>
+                        <textarea
+                          rows={Math.max(3, Math.min(8, Math.ceil((draft.bottomText?.length || 40) / 42)))}
+                          style={{ fieldSizing: "content" } as React.CSSProperties}
+                          value={draft.bottomText}
+                          onChange={(e) =>
+                            setDraft((p) => ({ ...p, bottomText: e.target.value }))
+                          }
+                          className="w-full resize-none bg-[#0C0F0A] px-3 py-2 text-xs leading-relaxed text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {activeCarouselSlide === 2 && draft.carouselSlideCount === 3 && (
+                  <>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-white/85">
+                        Paragraf Detail Slide 3
+                      </label>
+                      <textarea
+                        rows={Math.max(4, Math.min(10, Math.ceil((draft.bottomText?.length || 60) / 42)))}
+                        style={{ fieldSizing: "content" } as React.CSSProperties}
+                        value={draft.bottomText}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, bottomText: e.target.value }))
+                        }
+                        className="w-full resize-none bg-[#0C0F0A] px-3 py-2 text-xs leading-relaxed text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-white/85">
+                        Label Sumber
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.sourceLabel}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, sourceLabel: e.target.value }))
+                        }
+                        className="w-full bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                      />
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+
+            {draft.template === "event" && (
+              <>
+                <div className="space-y-2 rounded-none border border-white/15 bg-[#0C0F0A] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-white">
+                      Cari Agenda Konser / Gigs
+                    </span>
+                    <span className="text-[10px] text-white/45">
+                      {eventSearchMode === "cse"
+                        ? "Google Custom Search"
+                        : "Google News RSS (Fallback)"}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      { label: "Jakarta", q: "konser gigs musik jakarta" },
+                      { label: "Bandung", q: "konser gigs musik bandung" },
+                      { label: "Yogya", q: "konser gigs musik yogyakarta" },
+                      { label: "Festival", q: "festival musik indonesia lineup" },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => void handleSearchEvents(preset.q)}
+                        className="rounded border border-white/15 px-2 py-0.5 text-[10px] font-medium text-white/75 transition hover:border-[#B9F005] hover:text-[#B9F005]"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={eventSearchQuery}
+                      onChange={(e) => setEventSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleSearchEvents();
+                        }
+                      }}
+                      placeholder="Cari kota, festival, atau jadwal konser..."
+                      className="min-w-0 flex-1 rounded-none border border-white/15 bg-[#11140E] px-2.5 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={searchingEvents}
+                      onClick={() => void handleSearchEvents()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-none bg-[#B9F005] px-3 py-1.5 text-xs font-bold text-[#0C0F0A] transition hover:bg-[#B9F005]/90 disabled:opacity-50"
+                    >
+                      {searchingEvents ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Search className="h-3.5 w-3.5" />
+                      )}
+                      Cari
+                    </button>
+                  </div>
+                  {eventSearchError && (
+                    <p className="text-[11px] text-[#FF8E72]">{eventSearchError}</p>
+                  )}
+                  {eventSearchResults.length > 0 && (
+                    <div className="max-h-44 space-y-1.5 overflow-y-auto pt-1">
+                      {eventSearchResults.map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="flex items-start justify-between gap-2 rounded-none border border-white/15 bg-[#11140E] p-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-[11px] font-medium text-white">
+                              {ev.title}
+                            </p>
+                            <p className="mt-0.5 text-[10px] text-white/45">
+                              {ev.source}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={eventSlides.length >= 10}
+                            onClick={() => handleAddSearchedEventToCarousel(ev)}
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-[#FF8E72]/50 bg-[#FF8E72]/10 px-2 py-1 text-[10px] font-semibold text-[#FF8E72] transition hover:bg-[#FF8E72] hover:text-[#0C0F0A] disabled:opacity-40"
+                          >
+                            <Plus className="h-3 w-3" />
+                            Slide
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
-                    Subjudul Slide 2
-                  </label>
-                  <input
-                    type="text"
-                    value={draft.detailSubheading}
-                    onChange={(e) =>
-                      setDraft((p) => ({
-                        ...p,
-                        detailSubheading: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white focus:border-[#B9F005] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
-                    Poin Bullet Slide 2 (1 baris = 1 poin)
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={draft.bulletsText}
-                    onChange={(e) =>
-                      setDraft((p) => ({ ...p, bulletsText: e.target.value }))
-                    }
-                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
-                    Paragraf Bawah Slide 2
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={draft.bottomText}
-                    onChange={(e) =>
-                      setDraft((p) => ({ ...p, bottomText: e.target.value }))
-                    }
-                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
-                  />
-                </div>
+                {multiSlides[activeMultiIndex]?.eventIsCover ? (
+                  <>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-white/60">
+                        Judul Cover Weekly Gigs (Slide 1)
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.eventCoverHeadline || ""}
+                        onChange={(e) =>
+                          setDraft((p) => ({
+                            ...p,
+                            eventCoverHeadline: e.target.value,
+                          }))
+                        }
+                        placeholder="WEEKLY GIGS!"
+                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-white/60">
+                        Subjudul / Periode Tanggal & Kota
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draft.eventCoverSubtitle || ""}
+                        onChange={(e) =>
+                          setDraft((p) => ({
+                            ...p,
+                            eventCoverSubtitle: e.target.value,
+                          }))
+                        }
+                        placeholder="14–20 DESEMBER 2026 • JAKARTA, BANDUNG, YOGYA"
+                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-white/60">
+                        Tanggal & Kota (Pill Badge)
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.eventDateCity || ""}
+                        onChange={(e) =>
+                          setDraft((p) => ({
+                            ...p,
+                            eventDateCity: e.target.value,
+                          }))
+                        }
+                        placeholder="Contoh: SAB, 19 DES • JAKARTA"
+                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-white/60">
+                        Nama Event (Apfel Grotezk Bold)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draft.eventTitle || ""}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, eventTitle: e.target.value }))
+                        }
+                        placeholder="Contoh: Synchronize Fest Pre-Party 2026"
+                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-white/60">
+                        Venue, HTM & Lineup
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draft.eventMeta || ""}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, eventMeta: e.target.value }))
+                        }
+                        placeholder="Contoh: M Bloc Space • HTM Rp150K • Reality Club, Hindia"
+                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-white/60">
+                        Tag Akun IG Event / EO Slide {activeMultiIndex + 1} (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={multiSlides[activeMultiIndex]?.igTag || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setMultiSlides((prev) =>
+                            prev.map((slide, idx) =>
+                              idx === activeMultiIndex
+                                ? { ...slide, igTag: val }
+                                : slide
+                            )
+                          );
+                        }}
+                        placeholder="Contoh: @synchronizefest, @mblocspace"
+                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-white/60">
+                        Blurb Footer WEEKLY GIGS!
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draft.eventBlurb || ""}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, eventBlurb: e.target.value }))
+                        }
+                        className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
+                  </>
+                )}
               </>
             )}
 
             {draft.template === "release" && (
               <>
                 <div>
-                  <label className="mb-1 block text-[11px] text-white/60">
-                    Teks Lead Rilisan (Switzer)
-                  </label>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-medium text-white/85">
+                      Teks Lead Rilisan (Switzer)
+                    </label>
+                    <span
+                      className={`text-[11px] font-medium ${
+                        draft.releaseLead.length > 180
+                          ? "text-[#FF8E72]"
+                          : "text-white/60"
+                      }`}
+                    >
+                      {draft.releaseLead.length} / 180
+                    </span>
+                  </div>
                   <textarea
-                    rows={3}
+                    rows={Math.max(3, Math.min(8, Math.ceil((draft.releaseLead?.length || 40) / 42)))}
+                    style={{ fieldSizing: "content" } as React.CSSProperties}
                     value={draft.releaseLead}
                     onChange={(e) =>
                       setDraft((p) => ({ ...p, releaseLead: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                    className="w-full resize-none bg-[#0C0F0A] px-3 py-2 text-xs leading-relaxed text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
                   />
-                  <p className="mt-1 text-[10px] text-white/45">
-                    Format: <code className="text-white/70">**Nama Artis**</code> untuk bold,{" "}
-                    <code className="text-white/70">*“Judul Lagu”*</code> untuk miring bold.
+                  <p className="mt-1 text-[11px] text-white/60">
+                    Format: <code className="text-white/80">**Nama Artis**</code> bold,{" "}
+                    <code className="text-white/80">*“Judul Lagu”*</code> miring bold.
                   </p>
                 </div>
                 <div>
@@ -1773,7 +3407,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       );
                     }}
                     placeholder="Contoh: @realityclub, @hindia (pisah koma jika lebih dari 1)"
-                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
                   />
                   <p className="mt-1 text-[10px] text-white/45">
                     Akun IG akan otomatis di-tag di foto slide ini (pastikan username IG publik & valid).
@@ -1789,7 +3423,204 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                     onChange={(e) =>
                       setDraft((p) => ({ ...p, releaseBlurb: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                  />
+                </div>
+              </>
+            )}
+
+            {draft.template === "chart" && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2">
+                  <span className="text-[11px] font-medium text-white/75">
+                    Sumber Chart Indonesia
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={loadingTop5Chart}
+                      onClick={() => void loadTop5ChartData("spotify")}
+                      className="inline-flex items-center gap-1.5 rounded-none bg-[#B9F005] px-2.5 py-1 text-[11px] font-bold text-[#0C0F0A] transition hover:bg-[#B9F005]/90 disabled:opacity-50"
+                    >
+                      {loadingTop5Chart ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3 w-3" />
+                      )}
+                      Spotify Top 5
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loadingTop5Chart}
+                      onClick={() => void loadTop5ChartData("apple")}
+                      className="inline-flex items-center gap-1.5 rounded-none border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 disabled:opacity-50"
+                    >
+                      Apple Music
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-white/60">
+                      Judul Poster Chart
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.chartTitle || "TOP 5 CHART INDONESIA"}
+                      onChange={(e) =>
+                        setDraft((p) => ({ ...p, chartTitle: e.target.value }))
+                      }
+                      className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-white/60">
+                      Tanggal / Periode
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.chartSubtitle || ""}
+                      onChange={(e) =>
+                        setDraft((p) => ({ ...p, chartSubtitle: e.target.value }))
+                      }
+                      placeholder="15 DES 2026"
+                      className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {(draft.chartEntries || []).slice(0, 5).map((entry, idx) => (
+                    <div
+                      key={entry.rank}
+                      className="grid grid-cols-12 items-center gap-1.5 rounded-none border border-white/15 bg-[#0C0F0A] p-2"
+                    >
+                      <span className="col-span-1 text-center text-xs font-bold text-[#B9F005]">
+                        #{idx + 1}
+                      </span>
+                      <input
+                        type="text"
+                        value={entry.track}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDraft((p) => ({
+                            ...p,
+                            chartEntries: (p.chartEntries || []).map((it, i) =>
+                              i === idx ? { ...it, track: val } : it
+                            ),
+                          }));
+                        }}
+                        placeholder="Judul Lagu"
+                        className="col-span-5 rounded border border-white/15 bg-[#11140E] px-2 py-1 text-[11px] text-white focus:border-[#B9F005] focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={entry.artist}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDraft((p) => ({
+                            ...p,
+                            chartEntries: (p.chartEntries || []).map((it, i) =>
+                              i === idx ? { ...it, artist: val } : it
+                            ),
+                          }));
+                        }}
+                        placeholder="Artis"
+                        className="col-span-4 rounded border border-white/15 bg-[#11140E] px-2 py-1 text-[11px] text-white focus:border-[#B9F005] focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={entry.genre}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDraft((p) => ({
+                            ...p,
+                            chartEntries: (p.chartEntries || []).map((it, i) =>
+                              i === idx ? { ...it, genre: val } : it
+                            ),
+                          }));
+                        }}
+                        placeholder="Genre"
+                        className="col-span-2 rounded border border-white/15 bg-[#11140E] px-2 py-1 text-[11px] text-white focus:border-[#B9F005] focus:outline-none"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {draft.template === "quote" && (
+              <>
+                <div className="flex items-center justify-between rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2">
+                  <span className="text-[11px] font-medium text-white/75">
+                    Rasio Quote
+                  </span>
+                  <div className="flex items-center gap-1 rounded-none border border-white/15 bg-[#11140E] p-0.5">
+                    {(
+                      [
+                        { id: "story", label: "9:16 Story" },
+                        { id: "feed", label: "4:5 Feed" },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (draft.quoteAspect ?? "story") === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setDraft((p) => ({ ...p, quoteAspect: opt.id }))
+                          }
+                          className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
+                            active
+                              ? "bg-[#B9F005] text-[#0C0F0A]"
+                              : "text-white/60 hover:text-white"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Kutipan / Lirik / Statement
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={draft.quoteText || ""}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, quoteText: e.target.value }))
+                    }
+                    placeholder="Tulis kutipan lirik atau statement artis..."
+                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Nama Artis / Narasumber
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.quoteAuthor || ""}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, quoteAuthor: e.target.value }))
+                    }
+                    placeholder="Contoh: Hindia / Reality Club"
+                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-white/60">
+                    Konteks / Judul Lagu / Sumber
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.quoteContext || ""}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, quoteContext: e.target.value }))
+                    }
+                    placeholder="Contoh: Wawancara Nawaknow • 2026"
+                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
                   />
                 </div>
               </>
@@ -1807,7 +3638,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                     onChange={(e) =>
                       setDraft((p) => ({ ...p, reelsHook: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-2 text-xs font-bold uppercase text-white focus:border-[#B9F005] focus:outline-none"
+                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs font-bold uppercase text-white focus:border-[#B9F005] focus:outline-none"
                   />
                   {aiHookOptions.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -1821,7 +3652,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                           className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase transition ${
                             draft.reelsHook === hook
                               ? "border-[#B9F005] bg-[#B9F005]/15 text-[#B9F005]"
-                              : "border-white/10 bg-[#0C0F0A] text-white/70 hover:border-white/30 hover:text-white"
+                              : "border-white/15 bg-[#0C0F0A] text-white/70 hover:border-white/30 hover:text-white"
                           }`}
                         >
                           {hook}
@@ -1842,7 +3673,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       setDraft((p) => ({ ...p, videoCredit: e.target.value }))
                     }
                     placeholder="Contoh: Video: @username"
-                    className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                    className="w-full rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
                   />
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <span className="text-[10px] text-white/50">Posisi:</span>
@@ -1863,7 +3694,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                         className={`rounded border px-2 py-0.5 text-[10px] font-medium transition ${
                           draft.watermarkCorner === pos.id
                             ? "border-[#B9F005] bg-[#B9F005]/15 text-[#B9F005]"
-                            : "border-white/10 bg-[#0C0F0A] text-white/60 hover:text-white"
+                            : "border-white/15 bg-[#0C0F0A] text-white/60 hover:text-white"
                         }`}
                       >
                         {pos.label}
@@ -1872,11 +3703,11 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                   </div>
                 </div>
 
-                <div className="space-y-2.5 rounded-lg border border-white/10 bg-[#0C0F0A] p-3">
+                <div className="space-y-2.5 rounded-none border border-white/15 bg-[#0C0F0A] p-3">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-xs font-medium text-white">
                       <Film className="h-3.5 w-3.5 text-[#B9F005]" />
-                      Sumber Video (Link YT Shorts / TikTok)
+                      Sumber Video (Link IG / TikTok / X / FB / YT)
                     </span>
                     <select
                       value={hookSeconds}
@@ -1884,7 +3715,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                         setHookSeconds(Number(e.target.value));
                         setPreviewShowHook(true);
                       }}
-                      className="rounded border border-white/15 bg-[#141711] px-2 py-0.5 text-[11px] text-white"
+                      className="rounded border border-white/15 bg-[#11140E] px-2 py-0.5 text-[11px] text-white"
                     >
                       <option value={3}>Tampil 3 detik pertama</option>
                       <option value={5}>Tampil 5 detik pertama</option>
@@ -1906,7 +3737,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                           }
                         }}
                         placeholder="Tempel link YT Shorts, MV, atau TikTok..."
-                        className="w-full rounded-md border border-white/15 bg-[#141711] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full rounded-none border border-white/15 bg-[#11140E] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                     <Button
@@ -1937,7 +3768,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                         value={videoStartTime}
                         onChange={(e) => setVideoStartTime(e.target.value)}
                         placeholder="00:30"
-                        className="w-full rounded-md border border-white/10 bg-[#141711] px-2.5 py-1 text-xs text-white placeholder:text-white/30 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full rounded-none border border-white/15 bg-[#11140E] px-2.5 py-1 text-xs text-white placeholder:text-white/30 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                     <div>
@@ -1949,7 +3780,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                         value={videoEndTime}
                         onChange={(e) => setVideoEndTime(e.target.value)}
                         placeholder="01:00"
-                        className="w-full rounded-md border border-white/10 bg-[#141711] px-2.5 py-1 text-xs text-white placeholder:text-white/30 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full rounded-none border border-white/15 bg-[#11140E] px-2.5 py-1 text-xs text-white placeholder:text-white/30 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1960,7 +3791,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                     </p>
                   )}
 
-                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-white/20 py-2 text-xs text-white/75 hover:border-[#B9F005]">
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-none border border-dashed border-white/20 py-2 text-xs text-white/75 hover:border-[#B9F005]">
                     <Upload className="h-3.5 w-3.5" />
                     <span className="truncate px-2">
                       {videoFileName
@@ -1977,7 +3808,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 </div>
 
                 {/* Viral YouTube Shorts Finder */}
-                <div className="space-y-2.5 rounded-lg border border-white/10 bg-[#0C0F0A] p-3">
+                <div className="space-y-2.5 rounded-none border border-white/15 bg-[#0C0F0A] p-3">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-xs font-medium text-white">
                       <Flame className="h-3.5 w-3.5 text-[#FF8E72]" />
@@ -1995,7 +3826,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                         type="button"
                         disabled={searchingShorts}
                         onClick={() => void handleSearchShorts(preset.query)}
-                        className="rounded-md border border-white/10 bg-[#141711] px-2 py-1 text-[11px] text-white/80 transition hover:border-[#B9F005] hover:text-white disabled:opacity-50"
+                        className="rounded-none border border-white/15 bg-[#11140E] px-2 py-1 text-[11px] text-white/80 transition hover:border-[#B9F005] hover:text-white disabled:opacity-50"
                       >
                         {preset.label}
                       </button>
@@ -2016,7 +3847,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                           }
                         }}
                         placeholder="Cari artis, konser, atau topik musik..."
-                        className="w-full rounded-md border border-white/15 bg-[#141711] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
+                        className="w-full rounded-none border border-white/15 bg-[#11140E] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#B9F005] focus:outline-none"
                       />
                     </div>
                     <Button
@@ -2045,7 +3876,7 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       {shortsResults.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center gap-2.5 rounded-md border border-white/10 bg-[#141711] p-2"
+                          className="flex items-center gap-2.5 rounded-none border border-white/15 bg-[#11140E] p-2"
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
@@ -2085,140 +3916,640 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                 </div>
               </>
             )}
+              </div>
+            )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* SECTION 2: CAPTION (moved from center tab to right panel) */}
+            <div ref={captionSectionRef} className="bg-[#151911]">
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenSections((p) => ({ ...p, caption: !p.caption }))
+                }
+                className="flex w-full cursor-pointer items-center justify-between px-3 py-2.5 text-left transition hover:bg-white/[0.04]"
+              >
+                <span className="text-xs font-semibold text-white">Caption</span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`text-[11px] font-medium ${
+                      draft.caption.length > 2200
+                        ? "text-red-400"
+                        : "text-white/60"
+                    }`}
+                  >
+                    {draft.caption.length} / 2.200
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-white/65 transition-transform ${
+                      openSections.caption ? "rotate-180" : ""
+                    }`}
+                  />
+                </div>
+              </button>
+              {openSections.caption && (
+                <div className="space-y-2.5 px-3 pb-3 pt-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-white/70">
+                      Siap upload (IG / TikTok / Shorts)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyCaption}
+                      className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.08] px-2 py-1 text-[11px] font-medium text-white transition hover:bg-white/15"
+                    >
+                      {copiedCaption ? (
+                        <>
+                          <Check className="h-3 w-3 text-[#B9F005]" />
+                          Tersalin
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <textarea
+                    rows={Math.max(4, Math.min(10, (draft.caption?.split("\n").length || 3) + 1))}
+                    style={{ fieldSizing: "content" } as React.CSSProperties}
+                    value={draft.caption}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, caption: e.target.value }))
+                    }
+                    className="w-full resize-none bg-[#0C0F0A] p-3 text-xs leading-relaxed text-white focus:outline-none focus:ring-1 focus:ring-[#B9F005]"
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-white/65">Hashtag:</span>
+                    {[
+                      {
+                        label: "#NawRELEASE",
+                        tags: "#Nawaknow #NawRELEASE #RilisanTerbaru #MusikIndonesia",
+                      },
+                      {
+                        label: "#WeeklyGigs",
+                        tags: "#Nawaknow #WeeklyGigs #AgendaKonser #GigsIndonesia",
+                      },
+                      {
+                        label: "#NawaknowNews",
+                        tags: "#Nawaknow #NawaknowNews #BeritaMusik #MusikIndonesia",
+                      },
+                      {
+                        label: "#ReelsMusik",
+                        tags: "#Nawaknow #ReelsMusik #KonserIndonesia #IndieIndonesia",
+                      },
+                    ].map((pack) => (
+                      <button
+                        key={pack.label}
+                        type="button"
+                        onClick={() =>
+                          setDraft((p) => ({
+                            ...p,
+                            caption: p.caption.includes(pack.label)
+                              ? p.caption
+                              : `${p.caption.trim()}\n\n${pack.tags}`.trim(),
+                          }))
+                        }
+                        className="cursor-pointer bg-[#0C0F0A] px-2 py-0.5 text-[11px] text-white/75 transition hover:text-[#B9F005]"
+                      >
+                        + {pack.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* SECTION 3: FOTO & POSISI */}
+            <div ref={mediaSectionRef} className="bg-[#151911]">
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenSections((p) => ({ ...p, media: !p.media }))
+                }
+                className="flex w-full cursor-pointer items-center justify-between px-3 py-2.5 text-left transition hover:bg-white/[0.04]"
+              >
+                <span className="text-xs font-semibold text-white">
+                  Foto &amp; Posisi
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-white/65 transition-transform ${
+                    openSections.media ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+              {openSections.media && (
+                <div className="space-y-3 px-3 pb-3 pt-1">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <label className="flex cursor-pointer items-center justify-center gap-2 bg-[#0C0F0A] px-3 py-2 text-xs text-white/85 transition hover:bg-white/10">
+                      <ImagePlus className="h-4 w-4 text-[#B9F005]" />
+                      <span>Upload Foto Utama</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleImageUpload(e, "imageUrl")}
+                      />
+                    </label>
+                    {draft.template === "carousel" &&
+                      (draft.carouselSlideCount ?? 2) >= 2 && (
+                        <>
+                          <label className="flex cursor-pointer items-center justify-center gap-2 bg-[#0C0F0A] px-3 py-2 text-xs text-white/85 transition hover:bg-white/10">
+                            <ImagePlus className="h-4 w-4 text-[#FF8E72]" />
+                            <span>Foto Slide 2</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) =>
+                                handleImageUpload(e, "secondaryImageUrl")
+                              }
+                            />
+                          </label>
+                          {draft.carouselSlideCount === 3 && (
+                            <label className="flex cursor-pointer items-center justify-center gap-2 bg-[#0C0F0A] px-3 py-2 text-xs text-white/85 transition hover:bg-white/10 sm:col-span-2">
+                              <ImagePlus className="h-4 w-4 text-[#B9F005]" />
+                              <span>Foto Slide 3 (Opsional)</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) =>
+                                  handleImageUpload(e, "thirdImageUrl")
+                                }
+                              />
+                            </label>
+                          )}
+                        </>
+                      )}
+                  </div>
+
+                  <div className="space-y-3 bg-[#0C0F0A] p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-white/85">
+                        Posisi &amp; ukuran foto
+                      </span>
+                      <button
+                        type="button"
+                        disabled={
+                          draft.photoX === 0.5 &&
+                          draft.photoY === 0.35 &&
+                          draft.photoZoom === 1
+                        }
+                        onClick={() =>
+                          setDraft((p) => ({
+                            ...p,
+                            photoX: 0.5,
+                            photoY: 0.35,
+                            photoZoom: 1,
+                          }))
+                        }
+                        className="cursor-pointer text-[11px] font-medium text-white/75 transition hover:text-[#B9F005] disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <div className="mb-1 flex justify-between text-[11px] text-white/75">
+                          <span>Geser X</span>
+                          <span>{Math.round(draft.photoX * 100)}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.02}
+                          value={draft.photoX}
+                          onChange={(e) =>
+                            setDraft((p) => ({
+                              ...p,
+                              photoX: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-[#B9F005]"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 flex justify-between text-[11px] text-white/75">
+                          <span>Geser Y</span>
+                          <span>{Math.round(draft.photoY * 100)}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.02}
+                          value={draft.photoY}
+                          onChange={(e) =>
+                            setDraft((p) => ({
+                              ...p,
+                              photoY: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-[#B9F005]"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 flex justify-between text-[11px] text-white/75">
+                          <span>Zoom</span>
+                          <span>{draft.photoZoom.toFixed(1)}x</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={1}
+                          max={2}
+                          step={0.05}
+                          value={draft.photoZoom}
+                          onChange={(e) =>
+                            setDraft((p) => ({
+                              ...p,
+                              photoZoom: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-[#B9F005]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3 bg-[#0C0F0A] p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-white/85">
+                        Posisi &amp; ukuran teks
+                      </span>
+                      <button
+                        type="button"
+                        disabled={
+                          draft.textOffsetX === 0 &&
+                          draft.textOffsetY === 0 &&
+                          draft.textSizeScale === 1
+                        }
+                        onClick={() =>
+                          setDraft((p) => ({
+                            ...p,
+                            textOffsetX: 0,
+                            textOffsetY: 0,
+                            textSizeScale: 1,
+                          }))
+                        }
+                        className="cursor-pointer text-[11px] font-medium text-white/75 transition hover:text-[#B9F005] disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <div className="mb-1 flex justify-between text-[11px] text-white/75">
+                          <span>Teks X</span>
+                          <span>{draft.textOffsetX}px</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-120}
+                          max={120}
+                          step={4}
+                          value={draft.textOffsetX}
+                          onChange={(e) =>
+                            setDraft((p) => ({
+                              ...p,
+                              textOffsetX: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-[#B9F005]"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 flex justify-between text-[11px] text-white/75">
+                          <span>Teks Y</span>
+                          <span>{draft.textOffsetY}px</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-120}
+                          max={120}
+                          step={4}
+                          value={draft.textOffsetY}
+                          onChange={(e) =>
+                            setDraft((p) => ({
+                              ...p,
+                              textOffsetY: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-[#B9F005]"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 flex justify-between text-[11px] text-white/75">
+                          <span>Ukuran</span>
+                          <span>{Math.round(draft.textSizeScale * 100)}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.7}
+                          max={1.5}
+                          step={0.05}
+                          value={draft.textSizeScale}
+                          onChange={(e) =>
+                            setDraft((p) => ({
+                              ...p,
+                              textSizeScale: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-[#B9F005]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* SECTION 4: PALET */}
+            <div ref={paletteSectionRef} className="bg-[#151911]">
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenSections((p) => ({ ...p, palette: !p.palette }))
+                }
+                className="flex w-full cursor-pointer items-center justify-between px-3 py-2.5 text-left transition hover:bg-white/[0.04]"
+              >
+                <span className="text-xs font-semibold text-white">Palet</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-white/65 transition-transform ${
+                    openSections.palette ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+              {openSections.palette && (
+                <div className="space-y-3 px-3 pb-3 pt-1">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {PALETTE_PRESETS.map((preset) => {
+                      const active = palette.id === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setPalette(preset)}
+                          className={`flex cursor-pointer items-center gap-2 px-2.5 py-2 text-left text-xs transition ${
+                            active
+                              ? "bg-white/15 text-white ring-1 ring-[#B9F005]"
+                              : "bg-[#0C0F0A] text-white/80 hover:bg-white/10"
+                          }`}
+                        >
+                          <span className="flex shrink-0 -space-x-1">
+                            <span
+                              className="h-3.5 w-3.5"
+                              style={{ backgroundColor: preset.primaryBg }}
+                            />
+                            <span
+                              className="h-3.5 w-3.5"
+                              style={{ backgroundColor: preset.slide2BodyBg }}
+                            />
+                          </span>
+                          <span className="truncate font-medium">
+                            {preset.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 bg-[#0C0F0A] p-3">
+                    <div>
+                      <p className="mb-1.5 text-[11px] text-white/75">
+                        Warna Pita Utama
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {NAWA_COLORS.map((c) => (
+                          <button
+                            key={`primary-${c.id}`}
+                            type="button"
+                            title={c.name}
+                            onClick={() =>
+                              setPalette((prev) => ({
+                                ...prev,
+                                id: "custom",
+                                primaryBg: c.hex,
+                                primaryText: c.contrastText,
+                                slide2HeaderBg: c.hex,
+                                slide2HeaderText: c.contrastText,
+                                reelsBoxBg: c.hex,
+                                reelsBoxText: c.contrastText,
+                              }))
+                            }
+                            className={`h-6 w-6 cursor-pointer transition ${
+                              palette.primaryBg === c.hex
+                                ? "ring-2 ring-[#B9F005]"
+                                : "opacity-85 hover:opacity-100"
+                            }`}
+                            style={{ backgroundColor: c.hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <p className="mb-1.5 text-[11px] text-white/75">
+                        Background Slide 2
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {NAWA_COLORS.slice(0, 4).map((c) => (
+                          <button
+                            key={`s2-${c.id}`}
+                            type="button"
+                            title={c.name}
+                            onClick={() =>
+                              setPalette((prev) => ({
+                                ...prev,
+                                id: "custom",
+                                slide2BodyBg: c.hex,
+                                slide2BodyText: c.contrastText,
+                              }))
+                            }
+                            className={`h-6 w-6 cursor-pointer transition ${
+                              palette.slide2BodyBg === c.hex
+                                ? "ring-2 ring-[#B9F005]"
+                                : "opacity-85 hover:opacity-100"
+                            }`}
+                            style={{ backgroundColor: c.hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </section>
 
-        {/* RIGHT COLUMN: Live Preview + Export + Caption */}
-        <section className="space-y-5 lg:col-span-7">
-          <div className="rounded-xl border border-white/10 bg-[#141711] p-4 sm:p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-heading text-sm font-bold text-white">
-                  Live Preview (Resolusi Asli Siap Upload)
-                </h2>
-                <p className="text-xs text-white/50">
-                  {draft.template === "reels"
-                    ? "Format 9:16 (1080×1920) — IG Reels / TikTok / Shorts"
-                    : "Format 4:5 (1080×1350) — Instagram Feed / Carousel"}
-                </p>
-              </div>
+        {/* COL 2 (CENTER): Pure Preview Stage + Antrean Drawer Button */}
+        <section className="flex flex-col border border-white/10 bg-[#11140E] lg:order-2 lg:col-span-5 lg:h-full lg:overflow-hidden">
+          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-xs font-semibold text-white">Preview</h2>
+              <span className="hidden text-[11px] text-white/65 sm:inline">
+                {draft.template === "reels"
+                  ? "9:16 · 1080×1920"
+                  : draft.template === "quote" && (draft.quoteAspect ?? "story") === "story"
+                    ? "9:16 · 1080×1920"
+                    : "4:5 · 1080×1350"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setQueueDrawerOpen(true)}
+              className="inline-flex cursor-pointer items-center gap-1.5 bg-white/[0.08] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-white/15"
+              title="Buka drawer antrean jadwal"
+            >
+              <CalendarClock className="h-3.5 w-3.5 text-white/75" />
+              <span>Antrean</span>
+              <span
+                className={`px-1.5 py-0.2 text-[11px] font-semibold ${
+                  scheduleQueue.some((i) => i.status === "PENDING")
+                    ? "bg-[#B9F005] text-[#0C0F0A]"
+                    : "bg-white/15 text-white/85"
+                }`}
+              >
+                {scheduleQueue.length}
+              </span>
+            </button>
+          </div>
 
-              {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-white/85 transition hover:border-white/30">
-                  <input
-                    type="checkbox"
-                    checked={alsoPostToFacebook}
-                    disabled={postingIg}
-                    onChange={(e) => setAlsoPostToFacebook(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-[#FF8E72]"
-                  />
-                  <span>+ FB Page</span>
-                </label>
+          <div className="flex flex-1 min-h-0 flex-col overflow-hidden p-3">
+            <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-white/80">
+                {draft.template === "reels"
+                  ? "IG Reels / TikTok / Shorts"
+                  : draft.template === "quote" && (draft.quoteAspect ?? "story") === "story"
+                    ? "Instagram Story"
+                    : "Instagram Feed / Carousel"}
+              </span>
+
+              {/* Export & View Controls (stable single-line toolbar, Download options consolidated) */}
+              <div className="flex shrink-0 items-center gap-1.5">
                 {draft.template === "carousel" && (
                   <>
+                    {(draft.carouselSlideCount ?? 2) >= 2 && (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          const ref =
+                            activeCarouselSlide === 0
+                              ? slide1Ref
+                              : activeCarouselSlide === 1
+                                ? slide2Ref
+                                : slide3Ref;
+                          if (ref.current) {
+                            downloadCanvasPng(
+                              ref.current,
+                              `nawaknow-slide-${activeCarouselSlide + 1}.png`
+                            );
+                          }
+                        }}
+                        className="h-8 cursor-pointer rounded-none bg-white/[0.06] px-2.5 text-xs font-medium text-white/85 hover:bg-white/15"
+                      >
+                        <Download className="mr-1.5 h-3.5 w-3.5" />
+                        Slide {activeCarouselSlide + 1}
+                      </Button>
+                    )}
                     <Button
                       size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        slide1Ref.current &&
-                        downloadCanvasPng(slide1Ref.current, "nawaknow-slide-1.png")
-                      }
-                      className="border-white/15 bg-transparent text-xs text-white hover:bg-white/10"
+                      onClick={() => {
+                        if ((draft.carouselSlideCount ?? 2) >= 2) {
+                          void handleDownloadCarouselAll();
+                        } else if (slide1Ref.current) {
+                          downloadCanvasPng(slide1Ref.current, "nawaknow-slide-1.png");
+                        }
+                      }}
+                      className="h-8 cursor-pointer rounded-none bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20"
                     >
                       <Download className="mr-1.5 h-3.5 w-3.5" />
-                      Slide 1
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        slide2Ref.current &&
-                        downloadCanvasPng(slide2Ref.current, "nawaknow-slide-2.png")
-                      }
-                      className="border-white/15 bg-transparent text-xs text-white hover:bg-white/10"
-                    >
-                      <Download className="mr-1.5 h-3.5 w-3.5" />
-                      Slide 2
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={handleDownloadCarouselAll}
-                      className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
-                    >
-                      <Download className="mr-1.5 h-3.5 w-3.5" />
-                      Download Semua
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={postingIg}
-                      onClick={handlePostToInstagram}
-                      className="bg-[#FF8E72] text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
-                    >
-                      {postingIg ? (
-                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Send className="mr-1.5 h-3.5 w-3.5" />
-                      )}
-                      {postingIg ? igPostStatus || "Posting..." : "Post ke @nawaknow"}
+                      {(draft.carouselSlideCount ?? 2) >= 2
+                        ? `Download semua (${draft.carouselSlideCount ?? 2} PNG)`
+                        : "Download PNG"}
                     </Button>
                   </>
                 )}
 
-                {draft.template === "release" && (
-                  <>
-                    <Button
-                      size="sm"
-                      onClick={async () => {
-                        if (releaseSlides.length <= 1) {
-                          if (releaseRef.current) {
-                            downloadCanvasPng(
-                              releaseRef.current,
-                              "nawaknow-release.png"
-                            );
-                            markArticleDone(selectedId);
-                          }
-                          return;
-                        }
-                        for (let i = 0; i < releaseSlides.length; i++) {
-                          const c = document.createElement("canvas");
-                          await renderReleaseSlide(
-                            c,
-                            applyReleaseSlideToDraft(draft, releaseSlides[i]),
-                            palette
+                {(draft.template === "release" || draft.template === "event") && (
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      const isEventMode = draft.template === "event";
+                      const prefix = isEventMode ? "nawaknow-gigs" : "nawaknow-release";
+                      if (multiSlides.length <= 1) {
+                        if (releaseRef.current) {
+                          downloadCanvasPng(
+                            releaseRef.current,
+                            `${prefix}.png`
                           );
-                          downloadCanvasPng(c, `nawaknow-release-${i + 1}.png`);
-                          if (releaseSlides[i].articleId) {
-                            markArticleDone(releaseSlides[i].articleId!);
-                          }
-                          await new Promise((r) => setTimeout(r, 150));
                         }
-                      }}
-                      className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
-                    >
-                      <Download className="mr-1.5 h-3.5 w-3.5" />
-                      {releaseSlides.length > 1
-                        ? `Download Semua (${releaseSlides.length} PNG)`
-                        : "Download PNG (1080×1350)"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={postingIg}
-                      onClick={handlePostToInstagram}
-                      className="bg-[#FF8E72] text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
-                    >
-                      {postingIg ? (
-                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Send className="mr-1.5 h-3.5 w-3.5" />
-                      )}
-                      {postingIg
-                        ? igPostStatus || "Posting..."
-                        : releaseSlides.length > 1
-                          ? `Post Carousel (${releaseSlides.length} Slide)`
-                          : "Post ke @nawaknow"}
-                    </Button>
-                  </>
+                        return;
+                      }
+                      for (let i = 0; i < multiSlides.length; i++) {
+                        const c = document.createElement("canvas");
+                        const slideDraft = applyReleaseSlideToDraft(
+                          draft,
+                          multiSlides[i]
+                        );
+                        if (isEventMode) {
+                          await renderEventSlide(c, slideDraft, palette);
+                        } else {
+                          await renderReleaseSlide(c, slideDraft, palette);
+                        }
+                        downloadCanvasPng(c, `${prefix}-${i + 1}.png`);
+                        await new Promise((r) => setTimeout(r, 150));
+                      }
+                    }}
+                    className="h-8 cursor-pointer rounded-none bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20"
+                  >
+                    <Download className="mr-1.5 h-3.5 w-3.5" />
+                    {multiSlides.length > 1
+                      ? `Download (${multiSlides.length} PNG)`
+                      : "Download PNG"}
+                  </Button>
+                )}
+
+                {draft.template === "chart" && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      if (releaseRef.current) {
+                        downloadCanvasPng(
+                          releaseRef.current,
+                          "nawaknow-top5-chart.png"
+                        );
+                      }
+                    }}
+                    className="h-8 cursor-pointer rounded-none bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20"
+                  >
+                    <Download className="mr-1.5 h-3.5 w-3.5" />
+                    Download PNG
+                  </Button>
+                )}
+
+                {draft.template === "quote" && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      if (releaseRef.current) {
+                        downloadCanvasPng(
+                          releaseRef.current,
+                          "nawaknow-quote.png"
+                        );
+                      }
+                    }}
+                    className="bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                  >
+                    <Download className="mr-1.5 h-3.5 w-3.5" />
+                    {(draft.quoteAspect ?? "story") === "story"
+                      ? "Download Story"
+                      : "Download PNG"}
+                  </Button>
                 )}
 
                 {draft.template === "reels" && (
@@ -2254,188 +4585,449 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                       PNG Transparan
                     </Button>
                     {videoFileUrl && (
-                      <>
-                        <Button
-                          size="sm"
-                          disabled={renderProgress !== null || postingIg}
-                          onClick={handleExportVideo}
-                          className="bg-white text-xs font-bold text-[#0C0F0A] hover:bg-white/90"
-                        >
-                          <Film className="mr-1.5 h-3.5 w-3.5" />
-                          {renderProgress !== null
-                            ? `Rendering ${renderProgress}%`
-                            : "Export Video + Hook"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          disabled={renderProgress !== null || postingIg}
-                          onClick={handlePostToInstagram}
-                          className="bg-[#FF8E72] text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
-                        >
-                          {postingIg ? (
-                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Send className="mr-1.5 h-3.5 w-3.5" />
-                          )}
-                          {postingIg ? igPostStatus || "Posting..." : "Post ke @nawaknow"}
-                        </Button>
-                      </>
+                      <Button
+                        size="sm"
+                        disabled={renderProgress !== null || postingIg}
+                        onClick={handleExportVideo}
+                        className="bg-white text-xs font-bold text-[#0C0F0A] hover:bg-white/90"
+                      >
+                        <Film className="mr-1.5 h-3.5 w-3.5" />
+                        {renderProgress !== null
+                          ? `Rendering ${renderProgress}%`
+                          : "Export Video"}
+                      </Button>
                     )}
                   </>
                 )}
               </div>
             </div>
 
-            {igPostResult ? (
-              <div
-                className={`mb-4 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
-                  igPostResult.ok
-                    ? "border-green-500/40 bg-green-500/10 text-green-300"
-                    : "border-red-500/40 bg-red-500/10 text-red-300"
-                }`}
-              >
-                {igPostResult.message}
-              </div>
-            ) : null}
-
-            {/* Canvas Preview Area */}
+            {/* Canvas Preview Area — Darkroom Artboard Stage (fit-to-screen, zero bottom clipping) */}
+            <div
+              className={`flex-1 min-h-0 bg-[#060805] p-2 ${
+                (draft.template === "release" || draft.template === "event") &&
+                multiPreviewMode === "grid"
+                  ? "overflow-y-auto"
+                  : "flex flex-col overflow-hidden"
+              }`}
+              style={{
+                backgroundImage:
+                  "radial-gradient(rgba(247,255,247,0.06) 1px, transparent 1px)",
+                backgroundSize: "20px 20px",
+              }}
+            >
             {draft.template === "carousel" && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <span className="text-[11px] font-medium text-white/50">
-                    Slide 1 — Cover
-                  </span>
-                  <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]">
-                    <canvas
-                      ref={slide1Ref}
-                      className="aspect-[4/5] w-full object-contain"
-                    />
-                  </div>
+              <div className="flex h-full min-h-0 flex-col gap-2">
+                {/* Unified Slide Bar: slide tabs + inline +/× count control (ZERO duplication) */}
+                <div className="grid shrink-0 grid-cols-3 gap-1 bg-[#11140E] p-1">
+                  {(
+                    [
+                      { idx: 0, label: "Slide 1 · Cover" },
+                      {
+                        idx: 1,
+                        label:
+                          draft.carouselSlideCount === 3
+                            ? "Slide 2 · Poin"
+                            : "Slide 2 · Detail",
+                      },
+                      { idx: 2, label: "Slide 3 · Detail" },
+                    ] as const
+                  ).map((s) => {
+                    const count = draft.carouselSlideCount ?? 2;
+                    const enabled = s.idx < count;
+                    const active = enabled && activeCarouselSlide === s.idx;
+
+                    if (!enabled) {
+                      const canAddThis = s.idx === count;
+                      return (
+                        <button
+                          key={s.idx}
+                          type="button"
+                          disabled={!canAddThis || postingIg}
+                          onClick={() => {
+                            const nextCount = (s.idx + 1) as 1 | 2 | 3;
+                            setDraft((p) => ({
+                              ...p,
+                              carouselSlideCount: nextCount,
+                            }));
+                            setActiveCarouselSlide(s.idx);
+                          }}
+                          className={`flex cursor-pointer items-center justify-center gap-1 py-1.5 text-xs font-medium transition ${
+                            canAddThis
+                              ? "text-white/75 hover:bg-white/10 hover:text-white"
+                              : "cursor-not-allowed text-white/25"
+                          }`}
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>Slide {s.idx + 1}</span>
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={s.idx}
+                        className={`flex items-center border-b-2 transition ${
+                          active
+                            ? "border-[#B9F005] bg-white/15 text-white"
+                            : "border-transparent text-white/80 hover:bg-white/10 hover:text-white"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveCarouselSlide(s.idx);
+                          }}
+                          className="flex-1 cursor-pointer py-1.5 text-center text-xs font-semibold"
+                        >
+                          {s.label}
+                        </button>
+                        {s.idx > 0 && s.idx === count - 1 && (
+                          <button
+                            type="button"
+                            disabled={postingIg}
+                            title={`Hapus Slide ${s.idx + 1}`}
+                            onClick={() => {
+                              if (
+                                !window.confirm(
+                                  `Hapus Slide ${s.idx + 1}?`
+                                )
+                              ) {
+                                return;
+                              }
+                              const nextCount = (count - 1) as 1 | 2;
+                              setDraft((p) => ({
+                                ...p,
+                                carouselSlideCount: nextCount,
+                              }));
+                              if (activeCarouselSlide >= nextCount) {
+                                setActiveCarouselSlide((nextCount - 1) as 0 | 1);
+                              }
+                            }}
+                            className="flex h-7 w-7 cursor-pointer items-center justify-center text-sm text-white/75 transition hover:bg-red-500/20 hover:text-red-300"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-                <div className="space-y-1.5">
-                  <span className="text-[11px] font-medium text-white/50">
-                    Slide 2 — Detail
-                  </span>
-                  <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]">
+
+                <FitArtboard
+                  width={1080}
+                  height={1350}
+                  onCanvasClick={handleCanvasElementClick}
+                >
+                  <canvas
+                    ref={slide1Ref}
+                    className={
+                      (draft.carouselSlideCount ?? 2) >= 2 &&
+                      activeCarouselSlide !== 0
+                        ? "hidden"
+                        : "h-full w-full"
+                    }
+                  />
+                  {(draft.carouselSlideCount ?? 2) >= 2 && (
                     <canvas
                       ref={slide2Ref}
-                      className="aspect-[4/5] w-full object-contain"
+                      className={
+                        activeCarouselSlide !== 1 ? "hidden" : "h-full w-full"
+                      }
                     />
-                  </div>
-                </div>
+                  )}
+                  {draft.carouselSlideCount === 3 && (
+                    <canvas
+                      ref={slide3Ref}
+                      className={
+                        activeCarouselSlide !== 2 ? "hidden" : "h-full w-full"
+                      }
+                    />
+                  )}
+                </FitArtboard>
               </div>
             )}
 
-            {draft.template === "release" && (
-              <div className="space-y-4">
-                {/* NawRELEASE! Multi-Slide Carousel Bar (1-10) */}
-                <div className="rounded-lg border border-white/10 bg-[#0C0F0A] p-3">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-white/75">
-                      Slide NAWRELEASE! ({releaseSlides.length}/10)
-                    </span>
-                    <div className="flex flex-wrap items-center gap-1.5">
+            {(draft.template === "release" || draft.template === "event") && (
+              <div className="flex h-full min-h-0 flex-col gap-2">
+                {/* Multi-Slide Bar: left = navigation (Slide X/10, arrows), right = actions (Isi otomatis dropdown, + Slide, Grid, Reset) */}
+                <div className="shrink-0 space-y-1.5 bg-[#11140E] p-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-medium text-white/85">
+                        Slide {activeMultiIndex + 1}/{multiSlides.length}
+                      </span>
+                      <div className="inline-flex items-center gap-0.5 bg-[#0C0F0A] p-0.5">
+                        <button
+                          type="button"
+                          disabled={multiSlides.length <= 1 || activeMultiIndex === 0}
+                          onClick={() => handleMoveReleaseSlide(activeMultiIndex, -1)}
+                          className="cursor-pointer px-2 py-1 text-xs font-medium text-white/80 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                          title="Geser slide aktif ke kiri"
+                        >
+                          ←
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            multiSlides.length <= 1 ||
+                            activeMultiIndex >= multiSlides.length - 1
+                          }
+                          onClick={() => handleMoveReleaseSlide(activeMultiIndex, 1)}
+                          className="cursor-pointer px-2 py-1 text-xs font-medium text-white/80 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                          title="Geser slide aktif ke kanan"
+                        >
+                          →
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1">
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setAutoMenuOpen((v) => !v)}
+                          className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/15"
+                        >
+                          <Sparkles className="h-3 w-3 text-[#B9F005]" />
+                          <span>Isi otomatis</span>
+                          <ChevronDown className="h-3 w-3 text-white/70" />
+                        </button>
+                        {autoMenuOpen && (
+                          <div className="absolute right-0 top-full z-30 mt-1 w-44 bg-[#161A12] p-1 shadow-2xl">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAutoMenuOpen(false);
+                                handleAutoFillReleaseCarousel();
+                              }}
+                              className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs text-white/85 transition hover:bg-white/10 hover:text-white"
+                            >
+                              <Sparkles className="h-3 w-3 text-[#B9F005]" />
+                              <span>
+                                {draft.template === "event"
+                                  ? "Auto 5 gigs"
+                                  : "Auto 5 rilisan"}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAutoMenuOpen(false);
+                                handleBuildReleaseCarouselCaption();
+                              }}
+                              className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs text-white/85 transition hover:bg-white/10 hover:text-white"
+                            >
+                              <Copy className="h-3 w-3 text-white/65" />
+                              <span>Rangkum ke caption</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                       <button
                         type="button"
-                        onClick={handleAutoFillReleaseCarousel}
-                        className="inline-flex items-center gap-1 rounded border border-[#B9F005]/40 bg-[#B9F005]/10 px-2 py-1 text-[11px] font-semibold text-[#B9F005] transition hover:bg-[#B9F005] hover:text-[#0C0F0A]"
-                      >
-                        <Sparkles className="h-3 w-3" />
-                        Auto 5 Rilisan
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleBuildReleaseCarouselCaption}
-                        className="inline-flex items-center gap-1 rounded border border-white/15 px-2 py-1 text-[11px] font-medium text-white/80 transition hover:border-white/35 hover:text-white"
-                      >
-                        Rangkum Caption
-                      </button>
-                      <button
-                        type="button"
-                        disabled={releaseSlides.length >= 10}
+                        disabled={multiSlides.length >= 10}
                         onClick={handleAddBlankReleaseSlide}
-                        className="inline-flex items-center gap-1 rounded border border-white/15 px-2 py-1 text-[11px] font-medium text-white/80 transition hover:border-white/35 hover:text-white disabled:opacity-40"
+                        title="Tambah slide kosong baru"
+                        className="inline-flex cursor-pointer items-center gap-1 bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-white/85 transition hover:bg-white/15 hover:text-white disabled:opacity-35"
                       >
                         <Plus className="h-3 w-3" />
-                        Slide Kosong
+                        Slide
                       </button>
+                      {multiSlides.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMultiPreviewMode((m) =>
+                              m === "single" ? "grid" : "single"
+                            )
+                          }
+                          title="Tukar tampilan fokus atau semua slide"
+                          className={`cursor-pointer px-2 py-1 text-[11px] font-medium transition ${
+                            multiPreviewMode === "grid"
+                              ? "bg-white/15 text-white"
+                              : "bg-white/[0.06] text-white/80 hover:bg-white/15 hover:text-white"
+                          }`}
+                        >
+                          {multiPreviewMode === "grid" ? "Fokus" : "Grid"}
+                        </button>
+                      )}
+                      {multiSlides.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (draft.template === "event") {
+                              const initial = createInitialEventSlides();
+                              lastEventIndexRef.current = 0;
+                              setActiveEventIndex(0);
+                              setEventSlides(initial);
+                              setDraft((prev) =>
+                                applyReleaseSlideToDraft(prev, initial[0])
+                              );
+                              return;
+                            }
+                            const activeArticle = feedArticles.find(
+                              (a) => a.id === selectedId
+                            );
+                            const freshSlide = toReleaseSlide(
+                              activeArticle
+                                ? buildDraftFromArticle(activeArticle)
+                                : draft,
+                              activeArticle
+                            );
+                            lastReleaseIndexRef.current = 0;
+                            setActiveReleaseIndex(0);
+                            setReleaseSlides([freshSlide]);
+                            setDraft((prev) =>
+                              applyReleaseSlideToDraft(prev, freshSlide)
+                            );
+                          }}
+                          className="cursor-pointer bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-red-300/85 transition hover:bg-red-500/20 hover:text-red-200"
+                          title="Bersihkan antrean slide dan mulai ulang"
+                        >
+                          Reset
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {releaseSlides.map((slide, idx) => {
-                      const active = idx === activeReleaseIndex;
+                  {/* Uniform fixed-grid slide selector with three-dot delete menu on active tab */}
+                  <div className="grid grid-cols-2 gap-1 sm:grid-cols-5">
+                    {multiSlides.map((slide, idx) => {
+                      const active = idx === activeMultiIndex;
                       return (
                         <div
                           key={slide.id}
-                          className={`inline-flex items-center overflow-hidden rounded-md border text-xs transition ${
+                          className={`relative flex h-7 w-full items-center border-b-2 transition ${
                             active
-                              ? "border-[#B9F005] bg-[#B9F005]/15 text-[#B9F005]"
-                              : "border-white/10 bg-white/5 text-white/70 hover:border-white/25"
+                              ? "border-[#B9F005] bg-white/15 text-white"
+                              : "border-transparent bg-[#0C0F0A] text-white/80 hover:bg-white/10 hover:text-white"
                           }`}
                         >
                           <button
                             type="button"
-                            onClick={() => handleSelectReleaseSlide(idx)}
-                            className="max-w-[140px] truncate px-2.5 py-1 text-left font-medium"
+                            onClick={() => {
+                              setSlideMenuIdx(null);
+                              handleSelectReleaseSlide(idx);
+                            }}
                             title={slide.title}
+                            className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 px-2 text-left text-xs font-medium"
                           >
-                            {idx + 1}. {slide.title}
+                            <span className="shrink-0 text-[11px] text-white/60">
+                              {idx + 1}.
+                            </span>
+                            <span className="truncate">
+                              {slide.title || "Untitled"}
+                            </span>
                           </button>
-                          {active && releaseSlides.length > 1 && (
-                            <div className="flex items-center border-l border-white/10 pr-1">
+                          {active && multiSlides.length > 1 && (
+                            <>
                               <button
                                 type="button"
-                                disabled={idx === 0}
-                                onClick={() => handleMoveReleaseSlide(idx, -1)}
-                                className="px-1 py-1 text-[10px] hover:text-white disabled:opacity-30"
-                                title="Geser kiri"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSlideMenuIdx((cur) =>
+                                    cur === idx ? null : idx
+                                  );
+                                }}
+                                title="Opsi slide"
+                                className="flex h-full w-6 shrink-0 cursor-pointer items-center justify-center text-white/70 hover:text-white"
                               >
-                                ←
+                                <MoreVertical className="h-3 w-3" />
                               </button>
-                              <button
-                                type="button"
-                                disabled={idx === releaseSlides.length - 1}
-                                onClick={() => handleMoveReleaseSlide(idx, 1)}
-                                className="px-1 py-1 text-[10px] hover:text-white disabled:opacity-30"
-                                title="Geser kanan"
-                              >
-                                →
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveReleaseSlide(idx)}
-                                className="px-1 py-1 text-red-400 hover:text-red-300"
-                                title="Hapus slide ini"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </div>
+                              {slideMenuIdx === idx && (
+                                <div className="absolute right-0 top-full z-30 mt-1 w-32 bg-[#161A12] p-1 shadow-2xl">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSlideMenuIdx(null);
+                                      if (
+                                        window.confirm(
+                                          `Hapus Slide ${idx + 1}?`
+                                        )
+                                      ) {
+                                        handleRemoveReleaseSlide(idx);
+                                      }
+                                    }}
+                                    className="flex w-full cursor-pointer items-center gap-1.5 px-2 py-1.5 text-left text-xs text-red-300 transition hover:bg-red-500/20"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                    <span>Hapus slide</span>
+                                  </button>
+                                </div>
+                              )}
+                            </>
                           )}
                         </div>
                       );
                     })}
                   </div>
-                  <p className="mt-2 text-[10px] text-white/45">
-                    Tip: klik tombol <strong className="text-[#FF8E72]">+ Slide</strong> di daftar artikel sebelah kiri untuk menambah lagu/rilisan berbeda (maks 10 slide dalam 1 carousel).
-                  </p>
                 </div>
 
-                <div className="mx-auto max-w-[460px]">
-                  <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]">
-                    <canvas
-                      ref={releaseRef}
-                      className="aspect-[4/5] w-full object-contain"
-                    />
+                {multiPreviewMode === "grid" && multiSlides.length > 1 ? (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {multiSlides.map((slide, idx) => {
+                      const active = idx === activeMultiIndex;
+                      return (
+                        <button
+                          key={slide.id}
+                          type="button"
+                          onClick={() => {
+                            handleSelectReleaseSlide(idx);
+                            setMultiPreviewMode("single");
+                          }}
+                          className={`group overflow-hidden rounded-none border text-left transition ${
+                            active
+                              ? "border-[#B9F005] ring-1 ring-[#B9F005]"
+                              : "border-white/15 hover:border-white/30"
+                          }`}
+                        >
+                          <div className="bg-[#0C0F0A]">
+                            <MultiSlidePreviewThumb
+                              slide={slide}
+                              baseDraft={draft}
+                              palette={palette}
+                              isEventMode={draft.template === "event"}
+                            />
+                          </div>
+                          <div className="truncate bg-[#0C0F0A] px-2 py-1.5 text-[10px] font-medium text-white/80">
+                            {idx + 1}. {slide.title}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
-                </div>
+                ) : (
+                  <FitArtboard
+                  width={1080}
+                  height={1350}
+                  onCanvasClick={handleCanvasElementClick}
+                >
+                    <canvas ref={releaseRef} className="h-full w-full" />
+                  </FitArtboard>
+                )}
               </div>
             )}
 
+            {draft.template === "chart" && (
+              <FitArtboard width={1080} height={1350}>
+                <canvas ref={releaseRef} className="h-full w-full" />
+              </FitArtboard>
+            )}
+
+            {draft.template === "quote" && (
+              <FitArtboard
+                width={1080}
+                height={(draft.quoteAspect ?? "story") === "story" ? 1920 : 1350}
+              >
+                <canvas ref={releaseRef} className="h-full w-full" />
+              </FitArtboard>
+            )}
+
             {draft.template === "reels" && (
-              <div className="mx-auto max-w-[340px]">
+              <FitArtboard width={1080} height={1920}>
                 <div
-                  className="relative aspect-[9/16] w-full overflow-hidden rounded-lg border border-white/10 bg-[#0C0F0A]"
+                  className="relative h-full w-full overflow-hidden bg-[#0C0F0A]"
                   style={
                     reelsPreviewTransparent
                       ? {
@@ -2492,46 +5084,445 @@ export function StudioWorkspace({ articles }: StudioWorkspaceProps) {
                     </div>
                   )}
                 </div>
-              </div>
+              </FitArtboard>
             )}
-          </div>
+            </div>
 
-          {/* Caption Generator Box */}
-          <div className="rounded-xl border border-white/10 bg-[#141711] p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#B9F005]">
-                Caption Siap Upload (IG / TikTok / Shorts)
-              </span>
+            {/* Publish & Schedule Dock (pinned shrink-0 footer, aligned height h-8, clean CTA) */}
+            <div className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 bg-[#0C0F0A] px-3 py-2">
+              <div className="flex items-center gap-2">
+                <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 bg-white/[0.06] px-2.5 text-xs font-medium text-white/85 transition hover:bg-white/10">
+                  <input
+                    type="checkbox"
+                    checked={alsoPostToFacebook}
+                    disabled={postingIg}
+                    onChange={(e) => setAlsoPostToFacebook(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#FF8E72]"
+                  />
+                  <span>+ FB Page</span>
+                </label>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={postingIg}
+                  onClick={() => {
+                    setNowMs(Date.now());
+                    setScheduleOpen((v) => !v);
+                  }}
+                  className={`h-8 rounded-none px-3 text-xs font-medium ${
+                    scheduleOpen
+                      ? "bg-[#B9F005] text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                      : "bg-white/[0.06] text-white/85 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <CalendarClock className="mr-1.5 h-3.5 w-3.5" />
+                  Jadwalkan
+                </Button>
+              </div>
               <Button
                 size="sm"
-                variant="outline"
-                onClick={handleCopyCaption}
-                className="h-7 border-white/15 bg-transparent px-2.5 text-xs text-white hover:bg-white/10"
+                disabled={
+                  postingIg ||
+                  (draft.template === "reels" &&
+                    (!videoFileUrl || renderProgress !== null))
+                }
+                onClick={() => setPostConfirmOpen(true)}
+                className="h-8 cursor-pointer rounded-none bg-[#FF8E72] px-4 text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
               >
-                {copiedCaption ? (
-                  <>
-                    <Check className="mr-1 h-3.5 w-3.5 text-[#B9F005]" />
-                    Tersalin
-                  </>
+                {postingIg ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <>
-                    <Copy className="mr-1 h-3.5 w-3.5" />
-                    Copy Caption
-                  </>
+                  <Send className="mr-1.5 h-3.5 w-3.5" />
                 )}
+                {postingIg ? igPostStatus || "Posting..." : "Post ke Instagram"}
               </Button>
             </div>
-            <textarea
-              rows={5}
-              value={draft.caption}
-              onChange={(e) =>
-                setDraft((p) => ({ ...p, caption: e.target.value }))
-              }
-              className="w-full rounded-lg border border-white/10 bg-[#0C0F0A] p-3 text-xs leading-relaxed text-white/90 focus:border-[#B9F005] focus:outline-none"
-            />
+
+            {postConfirmOpen && !postingIg && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 bg-[#161A12] px-3 py-2.5">
+                <div className="min-w-0 flex-1 text-xs text-white/85">
+                  <span className="font-semibold text-white">
+                    Konfirmasi post ke @nawaknow
+                  </span>
+                  {alsoPostToFacebook ? " + Facebook Page" : ""} ·{" "}
+                  <span className="text-white/70">
+                    {draft.caption.trim().slice(0, 72) || "(tanpa caption)"}
+                    {draft.caption.trim().length > 72 ? "..." : ""}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPostConfirmOpen(false)}
+                    className="cursor-pointer bg-white/[0.08] px-2.5 py-1 text-xs font-medium text-white/80 hover:bg-white/15"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPostConfirmOpen(false);
+                      void handlePostToInstagram();
+                    }}
+                    className="cursor-pointer bg-[#FF8E72] px-3 py-1 text-xs font-bold text-[#0C0F0A] hover:bg-[#FF8E72]/90"
+                  >
+                    Ya, post sekarang
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {scheduleOpen && (
+              <div className="mt-3 border border-[#B9F005]/30 bg-[#0C0F0A] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-[#B9F005]">
+                      <Clock className="h-3.5 w-3.5" />
+                      Jadwalkan Tayang
+                    </span>
+                    <input
+                      type="datetime-local"
+                      value={scheduledAtInput}
+                      disabled={postingIg}
+                      onChange={(e) => setScheduledAtInput(e.target.value)}
+                      className="border border-white/15 bg-[#11140E] px-2.5 py-1 text-xs text-white focus:border-[#B9F005] focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: "plus1h", label: "+1 Jam" },
+                        { id: "plus3h", label: "+3 Jam" },
+                        { id: "tmr12", label: "Besok 12:00" },
+                        { id: "tmr19", label: "Besok 19:00" },
+                      ] as const
+                    ).map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        disabled={postingIg}
+                        onClick={() => applySchedulePreset(preset.id)}
+                        className="border border-white/15 px-2 py-1 text-[10px] text-white/75 transition hover:border-[#B9F005] hover:text-[#B9F005]"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    <Button
+                      size="sm"
+                      disabled={postingIg || !scheduleConfigured}
+                      onClick={handleScheduleToQueue}
+                      className="rounded-none bg-[#B9F005] text-xs font-bold text-[#0C0F0A] hover:bg-[#B9F005]/90"
+                    >
+                      {postingIg ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <CalendarClock className="mr-1.5 h-3.5 w-3.5" />
+                      )}
+                      {postingIg ? igPostStatus || "Menyimpan..." : "Masukin Antrean"}
+                    </Button>
+                  </div>
+                </div>
+                {smartFreeSlots.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/15 pt-2">
+                    <span className="text-[10px] font-semibold text-[#B9F005]/90">
+                      Slot Kosong:
+                    </span>
+                    {smartFreeSlots.map((slot) => (
+                      <button
+                        key={slot.value}
+                        type="button"
+                        disabled={postingIg}
+                        onClick={() => setScheduledAtInput(slot.value)}
+                        className={`border px-2 py-0.5 text-[10px] transition ${
+                          scheduledAtInput === slot.value
+                            ? "border-[#B9F005] bg-[#B9F005]/15 text-[#B9F005]"
+                            : "border-white/15 text-white/75 hover:border-[#B9F005]/60 hover:text-white"
+                        }`}
+                      >
+                        {slot.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {scheduleConflictItem && (
+                  <p className="mt-2 text-[11px] text-amber-300/90">
+                    Perhatian: jam ini berdekatan (&lt;1 jam) dengan jadwal &ldquo;{scheduleConflictItem.title || "Post"}&rdquo;.
+                  </p>
+                )}
+                {!scheduleConfigured && (
+                  <p className="mt-2 text-[11px] text-amber-300/90">
+                    `SOCIAL_QUEUE_WEBHOOK_URL` belum diisi di `.env.local` — pasang Apps Script dulu untuk mengaktifkan antrean.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {actionFeedback && (
+              <div
+                className={`mt-2 flex items-center justify-between px-3 py-2 text-xs font-medium ${
+                  actionFeedback.ok
+                    ? "bg-[#B9F005]/15 text-[#B9F005]"
+                    : "bg-red-500/15 text-red-300"
+                }`}
+              >
+                <span>{actionFeedback.message}</span>
+                <button
+                  type="button"
+                  onClick={() => setActionFeedback(null)}
+                  className="ml-2 cursor-pointer text-white/60 hover:text-white"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
+            {igPostResult ? (
+              <div
+                className={`mt-3 px-3.5 py-2.5 text-xs font-medium ${
+                  igPostResult.ok
+                    ? "bg-green-500/15 text-green-300"
+                    : "bg-red-500/15 text-red-300"
+                }`}
+              >
+                {igPostResult.message}
+              </div>
+            ) : null}
           </div>
         </section>
+        </div>
       </main>
+
+      {/* Antrean Jadwal — Right Slide-Over Drawer (Buffer pattern) */}
+      {queueDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/60"
+          onClick={() => setQueueDrawerOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#11140E]"
+          >
+            <div className="flex h-11 shrink-0 items-center justify-between border-b border-white/10 px-4">
+              <h2 className="text-xs font-semibold text-white">
+                Antrean Jadwal ({scheduleQueue.filter((i) => i.status === "PENDING").length} pending)
+              </h2>
+              <button
+                type="button"
+                onClick={() => setQueueDrawerOpen(false)}
+                className="cursor-pointer px-2 py-1 text-sm text-white/70 hover:text-white"
+                title="Tutup drawer"
+              >
+                ×
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4">
+              <p className="mb-3 text-[11px] text-white/65">
+                Otomatis tayang oleh Google Apps Script walaupun laptop mati.
+              </p>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                {scheduleQueue.length > 0 && (
+                  <div className="inline-flex items-center bg-[#0C0F0A] p-0.5">
+                    {(["list", "grid"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setQueueViewMode(mode)}
+                        className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase transition ${
+                          queueViewMode === mode
+                            ? "bg-[#B9F005] text-[#0C0F0A]"
+                            : "text-white/60 hover:text-white"
+                        }`}
+                      >
+                        {mode === "list" ? "List" : "Grid 3-Kolom"}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={loadingScheduleQueue}
+                  onClick={fetchScheduleQueue}
+                  className="h-7 border-white/15 bg-transparent px-2.5 text-xs text-white hover:bg-white/10"
+                >
+                  <RefreshCw
+                    className={`mr-1 h-3 w-3 ${loadingScheduleQueue ? "animate-spin" : ""}`}
+                  />
+                  Refresh
+                </Button>
+              </div>
+
+            {!scheduleConfigured ? (
+              <p className="rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white/60">
+                Belum terhubung ke Google Sheets <code className="text-[#B9F005]">SocialQueue</code>. Isi <code className="text-white/85">SOCIAL_QUEUE_WEBHOOK_URL</code> di <code className="text-white/85">.env.local</code> & Vercel Env.
+              </p>
+            ) : scheduleQueue.length === 0 ? (
+              <p className="rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2 text-xs text-white/50">
+                Belum ada postingan terjadwal. Klik tombol Jadwalkan di atas untuk mengisi antrean.
+              </p>
+            ) : queueViewMode === "grid" ? (
+              <div className="grid grid-cols-3 gap-1.5">
+                <div className="relative aspect-[4/5] overflow-hidden rounded-none border border-[#B9F005]/50 bg-[#0C0F0A]">
+                  {draft.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={draft.imageUrl}
+                      alt="Draft saat ini"
+                      className="h-full w-full object-cover opacity-80"
+                    />
+                  ) : (
+                    <div
+                      className="flex h-full w-full items-center justify-center p-2 text-center text-[10px] font-bold"
+                      style={{
+                        backgroundColor: palette.primaryBg,
+                        color: palette.primaryText,
+                      }}
+                    >
+                      {draft.coverHeadline || draft.releaseLead || "Draft"}
+                    </div>
+                  )}
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-2">
+                    <span className="inline-block rounded bg-[#B9F005] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#0C0F0A]">
+                      Draft Sekarang
+                    </span>
+                    <p className="mt-0.5 truncate text-[10px] font-medium text-white">
+                      {draft.coverHeadline ||
+                        draft.releaseLead ||
+                        draft.eventTitle ||
+                        draft.quoteText ||
+                        "Sedang diedit"}
+                    </p>
+                  </div>
+                </div>
+                {scheduleQueue.slice(0, 8).map((item) => {
+                  const thumb = item.mediaUrls?.[0];
+                  const isVideo =
+                    item.type === "reel" ||
+                    (thumb && /\.(mp4|mov|webm)(\?|$)/i.test(thumb));
+                  const when = new Date(item.scheduledAt);
+                  const whenLabel = Number.isNaN(when.getTime())
+                    ? ""
+                    : when.toLocaleString("id-ID", {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      });
+                  return (
+                    <div
+                      key={item.id}
+                      className="relative aspect-[4/5] overflow-hidden rounded-none border border-white/15 bg-[#0C0F0A]"
+                    >
+                      {thumb && !isVideo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={thumb}
+                          alt={item.title || "Scheduled post"}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center text-white/60">
+                          <Film className="h-5 w-5 text-[#FF8E72]" />
+                          <span className="line-clamp-2 text-[10px]">
+                            {item.title || item.type}
+                          </span>
+                        </div>
+                      )}
+                      <div className="absolute inset-x-0 top-0 flex items-center justify-between p-1.5">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                            item.status === "PENDING"
+                              ? "bg-[#B9F005] text-[#0C0F0A]"
+                              : item.status === "POSTED"
+                                ? "bg-green-500 text-[#0C0F0A]"
+                                : "bg-red-500 text-white"
+                          }`}
+                        >
+                          {item.status}
+                        </span>
+                      </div>
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-1.5">
+                        <p className="truncate text-[10px] font-medium text-white">
+                          {whenLabel}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {scheduleQueue.slice(0, 8).map((item) => {
+                  const when = new Date(item.scheduledAt);
+                  const whenLabel = Number.isNaN(when.getTime())
+                    ? item.scheduledAt
+                    : when.toLocaleString("id-ID", {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      });
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 rounded-none border border-white/15 bg-[#0C0F0A] px-3 py-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                              item.status === "PENDING"
+                                ? "bg-[#B9F005]/15 text-[#B9F005]"
+                                : item.status === "POSTED"
+                                  ? "bg-green-500/15 text-green-300"
+                                  : item.status === "FAILED"
+                                    ? "bg-red-500/15 text-red-300"
+                                    : "bg-white/10 text-white/60"
+                            }`}
+                          >
+                            {item.status}
+                          </span>
+                          <span className="text-[11px] font-medium text-white/80">
+                            {whenLabel}
+                          </span>
+                          <span className="text-[10px] uppercase text-white/45">
+                            • {item.template || item.type}
+                            {item.alsoPostToFacebook ? " + FB" : ""}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-white/90">
+                          {item.title || "(Tanpa judul)"}
+                        </p>
+                        {item.error && (
+                          <p className="mt-0.5 truncate text-[10px] text-red-300">
+                            {item.error}
+                          </p>
+                        )}
+                      </div>
+                      {item.status === "PENDING" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={cancellingId === item.id}
+                          onClick={() => handleCancelScheduled(item.id)}
+                          className="h-7 shrink-0 border-white/15 bg-transparent px-2 text-[11px] text-red-300 hover:border-red-400/50 hover:bg-red-500/10"
+                        >
+                          {cancellingId === item.id ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3 w-3" />
+                          )}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

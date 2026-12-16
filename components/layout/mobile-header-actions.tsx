@@ -67,9 +67,11 @@ export function MobileHeaderActions({
             <Input
               type="search"
               name="q"
+              autoComplete="off"
+              spellCheck={false}
               autoFocus
               placeholder="Search artists, releases, gigs..."
-              className="h-10 pl-9 text-sm"
+              className="h-10 rounded-none pl-9 text-sm"
               aria-label="Search artists, releases, and gigs"
             />
           </form>

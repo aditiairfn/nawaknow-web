@@ -31,10 +31,18 @@ async function resolveYtDlpBinary(): Promise<string> {
 function formatUploaderHandle(
   uploaderId: string,
   uploader: string,
-  channel: string
+  channel: string,
+  webpageUrl = ""
 ): string {
+  const urlHandle = webpageUrl.match(/\/@([a-zA-Z0-9._]{2,40})/)?.[1];
+  if (urlHandle) return `@${urlHandle}`;
+
+  const nonNumericId =
+    uploaderId && uploaderId !== "NA" && !/^\d+$/.test(uploaderId.trim())
+      ? uploaderId
+      : "";
   const raw =
-    (uploaderId && uploaderId !== "NA" ? uploaderId : "") ||
+    nonNumericId ||
     (uploader && uploader !== "NA" ? uploader : "") ||
     (channel && channel !== "NA" ? channel : "");
 
@@ -157,14 +165,18 @@ export async function POST(request: NextRequest) {
   }
 
   const host = parsed.hostname.toLowerCase();
-  const isSupportedHost =
-    host.includes("youtube.com") ||
-    host.includes("youtu.be") ||
-    host.includes("tiktok.com");
+  const isPrivateHost =
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host.startsWith("10.") ||
+    host.startsWith("192.168.") ||
+    host.startsWith("169.254.") ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host);
 
-  if (!isSupportedHost) {
+  if (isPrivateHost) {
     return NextResponse.json(
-      { error: "Saat ini mendukung link YouTube / YouTube Shorts dan TikTok." },
+      { error: "URL tidak valid." },
       { status: 400 }
     );
   }
@@ -179,7 +191,7 @@ export async function POST(request: NextRequest) {
       "--no-playlist",
       "--no-warnings",
       "--print",
-      "%(uploader_id)s\t%(uploader)s\t%(channel)s\t%(title)s",
+      "%(.{uploader_id,uploader,channel,webpage_url,title,description})j",
       "--no-simulate",
       "-f",
       "bv*[height<=1920][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
@@ -209,13 +221,37 @@ export async function POST(request: NextRequest) {
       stdout
         .trim()
         .split(/\r?\n/)
-        .filter(Boolean)
+        .filter((l) => l.trim().startsWith("{"))
         .pop() || "";
 
-    const [uploaderId = "", uploader = "", channel = "", title = ""] =
-      lastLine.split("\t");
+    let meta: {
+      uploader_id?: string;
+      uploader?: string;
+      channel?: string;
+      webpage_url?: string;
+      title?: string;
+      description?: string;
+    } = {};
+    if (lastLine) {
+      try {
+        meta = JSON.parse(lastLine) as typeof meta;
+      } catch {
+        // ignore JSON parse error
+      }
+    }
 
-    const uploaderHandle = formatUploaderHandle(uploaderId, uploader, channel);
+    const uploaderHandle = formatUploaderHandle(
+      meta.uploader_id || "",
+      meta.uploader || "",
+      meta.channel || "",
+      meta.webpage_url || parsed.toString()
+    );
+    const rawDesc = (meta.description || "").trim();
+    const rawTitle = (meta.title || "").trim();
+    const title =
+      rawDesc && (!rawTitle || /^TikTok video #/i.test(rawTitle))
+        ? rawDesc
+        : rawTitle || rawDesc;
 
     const fileInfo = await stat(outPath).catch(() => null);
     if (!fileInfo || fileInfo.size === 0) {

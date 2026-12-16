@@ -459,11 +459,15 @@ function extractYouTubeId(url: string): string | null {
 }
 
 function normalizeDriveThumbnail(url: string): string {
+  const idMatch = url.match(/drive\.google\.com\/thumbnail\?(?:.*&)?id=([^&]+)/i);
+  if (idMatch) {
+    return `https://lh3.googleusercontent.com/d/${idMatch[1]}=w1200-rj`;
+  }
   if (url.includes("drive.google.com/thumbnail")) {
     if (/sz=w\d+/i.test(url)) {
-      return url.replace(/sz=w\d+/i, "sz=w1600");
+      return url.replace(/sz=w\d+/i, "sz=w1200");
     }
-    return `${url}${url.includes("?") ? "&" : "?"}sz=w1600`;
+    return `${url}${url.includes("?") ? "&" : "?"}sz=w1200`;
   }
   return url;
 }
@@ -878,6 +882,7 @@ export async function getSheetPostBySlug(
     commentCount: 0,
     imageUrl: match.imageUrl,
     imageCredit: match.imageCredit,
+    mediaUrl: match.url,
     body,
     readMinutes: Math.max(2, Math.round(words / 200)),
   };

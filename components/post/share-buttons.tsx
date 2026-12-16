@@ -51,8 +51,8 @@ export function ShareButtons({ title, slug }: ShareButtonsProps) {
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/50 px-4 py-3">
-      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border/80 py-3.5">
+      <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
         Bagikan Artikel
       </span>
       <div className="flex flex-wrap items-center gap-2">
@@ -61,7 +61,7 @@ export function ShareButtons({ title, slug }: ShareButtonsProps) {
           variant="outline"
           size="sm"
           onClick={handleWhatsApp}
-          className="h-9 px-3 text-xs"
+          className="h-9 rounded-none px-3 text-xs uppercase tracking-wider"
         >
           WhatsApp
         </Button>
@@ -70,7 +70,7 @@ export function ShareButtons({ title, slug }: ShareButtonsProps) {
           variant="outline"
           size="sm"
           onClick={handleCopy}
-          className="h-9 gap-1.5 px-3 text-xs"
+          className="h-9 gap-1.5 rounded-none px-3 text-xs uppercase tracking-wider"
         >
           {copied ? (
             <>
@@ -89,7 +89,7 @@ export function ShareButtons({ title, slug }: ShareButtonsProps) {
           variant="secondary"
           size="sm"
           onClick={handleNativeShare}
-          className="h-9 gap-1.5 px-3 text-xs"
+          className="h-9 gap-1.5 rounded-none px-3 text-xs uppercase tracking-wider"
         >
           <Share2 className="size-3.5" aria-hidden />
           Share

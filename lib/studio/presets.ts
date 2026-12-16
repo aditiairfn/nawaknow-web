@@ -1,6 +1,14 @@
 import type { MusicFeedItem } from "@/lib/music-feed";
 
-export type StudioTemplate = "carousel" | "release" | "reels";
+export type StudioTemplate = "carousel" | "release" | "event" | "chart" | "quote" | "reels";
+
+export interface ChartEntry {
+  rank: number;
+  artist: string;
+  track: string;
+  genre: string;
+  imageUrl: string;
+}
 export type WatermarkCorner =
   | "top-left"
   | "top-right"
@@ -128,9 +136,11 @@ export const PALETTE_PRESETS: PalettePreset[] = [
 
 export interface StudioDraft {
   template: StudioTemplate;
+  carouselSlideCount?: 1 | 2 | 3;
   category: string;
   imageUrl: string;
   secondaryImageUrl: string;
+  thirdImageUrl?: string;
   photoX: number; // 0..1 (default 0.5)
   photoY: number; // 0..1 (default 0.35)
   photoZoom: number; // 1..2 (default 1)
@@ -145,6 +155,20 @@ export interface StudioDraft {
   bottomText: string;
   releaseLead: string;
   releaseBlurb: string;
+  eventTitle?: string;
+  eventDateCity?: string;
+  eventMeta?: string;
+  eventBlurb?: string;
+  eventIsCover?: boolean;
+  eventCoverHeadline?: string;
+  eventCoverSubtitle?: string;
+  quoteText?: string;
+  quoteAuthor?: string;
+  quoteContext?: string;
+  quoteAspect?: "story" | "feed";
+  chartTitle?: string;
+  chartSubtitle?: string;
+  chartEntries?: ChartEntry[];
   reelsHook: string;
   videoCredit: string;
   watermarkCorner: WatermarkCorner;
@@ -154,6 +178,9 @@ export interface StudioDraft {
 
 export const DEFAULT_RELEASE_BLURB =
   "Rilis mingguan dari nawaknow adalah inisiatif yang bertujuan untuk memperkenalkan dan mempromosikan lagu-lagu baru setiap minggu. Melalui program ini, pendengar akan mendapatkan akses eksklusif ke rilis terbaru dari berbagai artis, baik lokal maupun internasional.";
+
+export const DEFAULT_EVENT_BLURB =
+  "Agenda panggung & gigs musik pilihan minggu ini dari nawaknow. Geser untuk cek jadwal, lokasi, dan info tiket.";
 
 export function suggestTemplateForCategory(category: string): StudioTemplate {
   const lower = category.toLowerCase();
@@ -218,7 +245,8 @@ export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
 
   const bulletCandidates = sentences
     .slice(0, 4)
-    .map((s) => (s.length > 88 ? `${s.slice(0, 85)}...` : s));
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   const bulletsText =
     bulletCandidates.length > 0
@@ -226,10 +254,10 @@ export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
       : item.excerpt || item.title;
 
   const bottomText =
-    sentences[4] ||
+    sentences.slice(4, 6).join(" ").trim() ||
     rawParagraphs[1] ||
     item.excerpt ||
-    `Simak selengkapnya di nawaknow.id (${item.source}).`;
+    `now I know with nawaknow (${item.source}).`;
 
   const firstPara = rawParagraphs[0] || item.excerpt || `${item.title} resmi meluncur minggu ini.`;
   const rawReleaseLead =
@@ -263,9 +291,11 @@ export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
 
   return {
     template,
+    carouselSlideCount: 2,
     category: item.category,
     imageUrl: item.imageUrl || "",
     secondaryImageUrl: item.imageUrl || "",
+    thirdImageUrl: item.imageUrl || "",
     photoX: 0.5,
     photoY: 0.35,
     photoZoom: 1,
@@ -277,9 +307,22 @@ export function buildDraftFromArticle(item: MusicFeedItem): StudioDraft {
     bulletHeading: "✨ Poin Penting:",
     bulletsText,
     bottomHeading: "🎧 Konteks & Detail:",
-    bottomText: bottomText.length > 210 ? `${bottomText.slice(0, 207)}...` : bottomText,
+    bottomText,
     releaseLead,
     releaseBlurb: DEFAULT_RELEASE_BLURB,
+    eventTitle: item.title,
+    eventDateCity: "WEEKEND AGENDA • INDONESIA",
+    eventMeta:
+      bulletsText
+        .split("\n")
+        .slice(0, 2)
+        .join(" • ") || item.excerpt.slice(0, 120),
+    eventBlurb: DEFAULT_EVENT_BLURB,
+    eventCoverHeadline: "WEEKLY GIGS!",
+    eventCoverSubtitle: "AGENDA KONSER & PANGGUNG PILIHAN MINGGU INI",
+    quoteText: sentences[0] || item.title,
+    quoteAuthor: item.source.replace(/^Email PR\s*\(|\)$/g, "").trim() || "Nawaknow",
+    quoteContext: `${item.category.toUpperCase()} • NAWAKNOW`,
     reelsHook,
     videoCredit: "",
     watermarkCorner: "top-left",
