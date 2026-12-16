@@ -33,6 +33,7 @@ import {
 
 import type { ScheduledPostItem } from "@/app/api/social/schedule/route";
 
+import { getWeeklyChartPeriodLabel } from "@/lib/chart";
 import type { MusicFeedItem } from "@/lib/music-feed";
 import {
   buildDraftFromArticle,
@@ -412,6 +413,50 @@ function CarouselSlidePreviewThumb({
   );
 }
 
+interface ChartSlideDraft {
+  id: string;
+  sourceLabel: "Spotify" | "Apple Music";
+  chartTitle: string;
+  chartSubtitle: string;
+  chartEntries: ChartEntry[];
+}
+
+function ChartSlidePreviewThumb({
+  slide,
+  baseDraft,
+  palette,
+}: {
+  slide: ChartSlideDraft;
+  baseDraft: StudioDraft;
+  palette: PalettePreset;
+}) {
+  const thumbRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const draw = async () => {
+        if (cancelled || !thumbRef.current) return;
+        const slideDraft: StudioDraft = {
+          ...baseDraft,
+          template: "chart",
+          chartTitle: slide.chartTitle,
+          chartSubtitle: slide.chartSubtitle,
+          chartEntries: slide.chartEntries,
+        };
+        await renderChartSlide(thumbRef.current, slideDraft, palette);
+      };
+      void draw();
+    }, 90);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [slide, baseDraft, palette]);
+
+  return <canvas ref={thumbRef} className="h-full w-full object-contain" />;
+}
+
 function summarizeToLimit(text: string, maxChars: number): string {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= maxChars) return clean;
@@ -557,6 +602,9 @@ export function StudioWorkspace({
   );
   const [activeEventIndex, setActiveEventIndex] = useState(0);
   const lastEventIndexRef = useRef(0);
+  const [chartSlides, setChartSlides] = useState<ChartSlideDraft[]>([]);
+  const [activeChartIndex, setActiveChartIndex] = useState<0 | 1>(0);
+  const lastChartIndexRef = useRef(0);
 
   const [palette, setPalette] = useState<PalettePreset>(() =>
     initialArticle
@@ -681,6 +729,13 @@ export function StudioWorkspace({
     {}
   );
   const [loadingTop5Chart, setLoadingTop5Chart] = useState(false);
+  const [chartFetchedAt, setChartFetchedAt] = useState<string | null>(null);
+  const [chartWeekLabel, setChartWeekLabel] = useState<string | null>(null);
+  const [chartErrors, setChartErrors] = useState<{
+    spotify?: string;
+    apple?: string;
+  }>({});
+  const [chartManualEdited, setChartManualEdited] = useState(false);
 
   const notifyFeedback = (
     ok: boolean,
@@ -1006,6 +1061,67 @@ export function StudioWorkspace({
     draft.textOffsetY,
   ]);
 
+  useEffect(() => {
+    if (draft.template !== "chart" || chartSlides.length === 0) return;
+    if (lastChartIndexRef.current !== activeChartIndex) {
+      lastChartIndexRef.current = activeChartIndex;
+      return;
+    }
+    setChartSlides((prev) =>
+      prev.map((s, idx) =>
+        idx === activeChartIndex
+          ? {
+              ...s,
+              chartTitle: draft.chartTitle || s.chartTitle,
+              chartSubtitle: draft.chartSubtitle ?? s.chartSubtitle,
+              chartEntries: draft.chartEntries || s.chartEntries,
+            }
+          : s
+      )
+    );
+  }, [
+    draft.template,
+    draft.chartTitle,
+    draft.chartSubtitle,
+    draft.chartEntries,
+    activeChartIndex,
+    chartSlides.length,
+  ]);
+
+  const handleSelectChartSlide = (idx: 0 | 1) => {
+    const target = chartSlides[idx];
+    if (!target) return;
+    setActiveChartIndex(idx);
+    setDraft((prev) => ({
+      ...prev,
+      template: "chart",
+      chartTitle: target.chartTitle,
+      chartSubtitle: target.chartSubtitle,
+      chartEntries: target.chartEntries,
+    }));
+  };
+
+  const buildWeeklyChartCaption = (
+    slides: ChartSlideDraft[],
+    weekLabel: string
+  ) => {
+    const sections = slides.map((s) => {
+      const icon = s.sourceLabel === "Spotify" ? "🎧" : "🍎";
+      const lines = s.chartEntries
+        .slice(0, 5)
+        .map((e) => `${e.rank}. ${e.artist} — "${e.track}"`);
+      return `${icon} ${s.sourceLabel.toUpperCase()} TOP 5:\n${lines.join("\n")}`;
+    });
+    return [
+      `🔥 TOP 5 LAGU INDONESIA MINGGU INI (${weekLabel}):`,
+      "",
+      ...sections.flatMap((sec) => [sec, ""]),
+      "Lagu mana yang paling sering lu puter minggu ini? Tulis di komentar!",
+      "",
+      "#Nawaknow #ChartIndonesia #Top5Lagu #WeeklyChart #MusikIndonesia #SpotifyID #AppleMusicID",
+    ].join("\n");
+  };
+
   const handleSelectReleaseSlide = (idx: number) => {
     const target = multiSlides[idx];
     if (!target) return;
@@ -1141,6 +1257,16 @@ export function StudioWorkspace({
         if (nextIdx !== activeMultiIndex) {
           handleSelectReleaseSlide(nextIdx);
         }
+      } else if (draft.template === "chart" && chartSlides.length > 1) {
+        e.preventDefault();
+        const nextIdx = (
+          e.key === "ArrowLeft"
+            ? Math.max(0, activeChartIndex - 1)
+            : Math.min(chartSlides.length - 1, activeChartIndex + 1)
+        ) as 0 | 1;
+        if (nextIdx !== activeChartIndex) {
+          handleSelectChartSlide(nextIdx);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1194,59 +1320,140 @@ export function StudioWorkspace({
   };
 
   const loadTop5ChartData = async (
-    source: "spotify" | "apple" = "spotify"
+    source: "spotify" | "apple" | "both" = "both",
+    fresh = false
   ) => {
     if (loadingTop5Chart) return;
     setLoadingTop5Chart(true);
     try {
-      const res = await fetch(`/api/studio/chart?source=${source}`, {
-        cache: "no-store",
-      });
+      const res = await fetch(
+        `/api/studio/chart?source=${source}${fresh ? "&fresh=1" : ""}`,
+        { cache: "no-store" }
+      );
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
+        weekLabel?: string;
+        fetchedAt?: string;
         source?: string;
         entries?: ChartEntry[];
+        spotify?: { source: string; entries: ChartEntry[] };
+        apple?: { source: string; entries: ChartEntry[] };
+        errors?: { spotify?: string; apple?: string };
       };
-      if (!res.ok || !Array.isArray(data.entries) || data.entries.length === 0) {
-        setIgPostResult({
-          ok: false,
-          message: data.error || `Gagal tarik chart ${source.toUpperCase()}.`,
-        });
+      const weekLabel = data.weekLabel || "MINGGU INI";
+
+      if (source === "both") {
+        const sp = (data.spotify?.entries || []).slice(0, 5);
+        const ap = (data.apple?.entries || []).slice(0, 5);
+        const nextErrors = data.errors || {};
+        setChartErrors(nextErrors);
+        if (!res.ok || (sp.length === 0 && ap.length === 0)) {
+          notifyFeedback(
+            false,
+            nextErrors.spotify || nextErrors.apple || data.error || "Gagal tarik chart mingguan."
+          );
+          return;
+        }
+        const nextSlides: ChartSlideDraft[] = [];
+        if (sp.length > 0) {
+          nextSlides.push({
+            id: "chart-spotify",
+            sourceLabel: "Spotify",
+            chartTitle: "TOP 5 LAGU INDONESIA",
+            chartSubtitle: `SPOTIFY ID • ${weekLabel}`,
+            chartEntries: sp,
+          });
+        }
+        if (ap.length > 0) {
+          nextSlides.push({
+            id: "chart-apple",
+            sourceLabel: "Apple Music",
+            chartTitle: "TOP 5 LAGU INDONESIA",
+            chartSubtitle: `APPLE MUSIC ID • ${weekLabel}`,
+            chartEntries: ap,
+          });
+        }
+        const caption = buildWeeklyChartCaption(nextSlides, weekLabel);
+        lastChartIndexRef.current = 0;
+        setChartSlides(nextSlides);
+        setActiveChartIndex(0);
+        setChartFetchedAt(data.fetchedAt || new Date().toISOString());
+        setChartWeekLabel(weekLabel);
+        setCaptionsByFormat((prev) => ({ ...prev, chart: caption }));
+        setCaptionDirtyByFormat((prev) => ({ ...prev, chart: false }));
+        const first = nextSlides[0];
+        setDraft((prev) => ({
+          ...prev,
+          template: "chart",
+          chartTitle: first.chartTitle,
+          chartSubtitle: first.chartSubtitle,
+          chartEntries: first.chartEntries,
+          ...(prev.template === "chart" ? { caption } : {}),
+        }));
+        if (nextErrors.spotify) {
+          notifyFeedback(
+            false,
+            `${nextErrors.spotify} — hanya slide Apple Music yang dimuat.`
+          );
+        } else if (nextErrors.apple) {
+          notifyFeedback(
+            false,
+            `${nextErrors.apple} — hanya slide Spotify yang dimuat.`
+          );
+        } else {
+          notifyFeedback(
+            true,
+            `Top 5 Mingguan (${nextSlides.length} slide: Spotify + Apple Music) siap.`
+          );
+        }
         return;
       }
 
+      if (!res.ok || !Array.isArray(data.entries) || data.entries.length === 0) {
+        const errMsg =
+          data.error ||
+          (source === "spotify"
+            ? "Sumber Spotify tidak terbaca"
+            : `Gagal tarik chart ${source.toUpperCase()}.`);
+        setChartErrors((prev) => ({ ...prev, [source]: errMsg }));
+        notifyFeedback(false, errMsg);
+        return;
+      }
+      setChartErrors((prev) => {
+        const copy = { ...prev };
+        delete copy[source];
+        return copy;
+      });
+      setChartFetchedAt(data.fetchedAt || new Date().toISOString());
+      setChartWeekLabel(weekLabel);
+
       const entries = data.entries.slice(0, 5);
-      const sourceTitle =
-        source === "spotify" ? "Spotify Top 50 Indonesia" : "Apple Music ID";
-      const chartLines = entries.map(
-        (e) => `${e.rank}. ${e.artist} — "${e.track}"`
-      );
-      const caption = [
-        `🔥 TOP 5 LAGU INDONESIA MINGGU INI (${sourceTitle}):`,
-        "",
-        ...chartLines,
-        "",
-        "Lagu mana yang paling sering lu puter minggu ini? Tulis di komentar!",
-        "",
-        `#Nawaknow #ChartIndonesia #Top5Lagu #MusikIndonesia ${source === "spotify" ? "#SpotifyID" : "#AppleMusicID"}`,
-      ].join("\n");
-
-      const dateStr = new Date()
-        .toLocaleDateString("id-ID", {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        })
-        .toUpperCase();
-
+      const slideObj: ChartSlideDraft = {
+        id: source === "spotify" ? "chart-spotify" : "chart-apple",
+        sourceLabel: source === "spotify" ? "Spotify" : "Apple Music",
+        chartTitle: draft.chartTitle || "TOP 5 LAGU INDONESIA",
+        chartSubtitle: `${source === "spotify" ? "SPOTIFY ID" : "APPLE MUSIC ID"} • ${weekLabel}`,
+        chartEntries: entries,
+      };
+      const targetIdx = (
+        chartSlides.length >= 2 ? (source === "spotify" ? 0 : 1) : 0
+      ) as 0 | 1;
+      const updatedSlides =
+        chartSlides.length >= 2
+          ? chartSlides.map((s, i) => (i === targetIdx ? slideObj : s))
+          : [slideObj];
+      const caption = buildWeeklyChartCaption(updatedSlides, weekLabel);
+      lastChartIndexRef.current = targetIdx;
+      setChartSlides(updatedSlides);
+      setActiveChartIndex(targetIdx);
       setCaptionsByFormat((prev) => ({ ...prev, chart: caption }));
       setCaptionDirtyByFormat((prev) => ({ ...prev, chart: false }));
       setDraft((prev) => ({
         ...prev,
         template: "chart",
-        chartTitle: prev.chartTitle || "TOP 5 LAGU INDONESIA",
-        chartSubtitle: `${source === "spotify" ? "SPOTIFY ID" : "APPLE MUSIC ID"} • ${dateStr}`,
+        chartTitle: slideObj.chartTitle,
+        chartSubtitle: slideObj.chartSubtitle,
         chartEntries: entries,
         ...(prev.template === "chart" ? { caption } : {}),
       }));
@@ -2077,6 +2284,40 @@ export function StudioWorkspace({
     }
 
     if (draft.template === "chart") {
+      if (chartSlides.length > 1) {
+        const uploadedUrls: string[] = [];
+        const ts = Date.now();
+        for (let i = 0; i < chartSlides.length; i++) {
+          setIgPostStatus(
+            `Mengupload chart slide ${i + 1}/${chartSlides.length} (${chartSlides[i].sourceLabel})...`
+          );
+          const c = document.createElement("canvas");
+          const s = chartSlides[i];
+          await renderChartSlide(
+            c,
+            {
+              ...draft,
+              template: "chart",
+              chartTitle: s.chartTitle,
+              chartSubtitle: s.chartSubtitle,
+              chartEntries: s.chartEntries,
+            },
+            palette
+          );
+          const blob = await canvasToJpegBlob(c);
+          if (!blob) throw new Error(`Gagal merender chart slide ${i + 1}.`);
+          const uploaded = await uploadMedia(
+            `ig-studio/${ts}-chart-${i + 1}.jpg`,
+            blob
+          );
+          uploadedUrls.push(uploaded.url);
+        }
+        return {
+          type: "carousel",
+          imageUrls: uploadedUrls,
+          caption: activeCaption,
+        };
+      }
       if (!releaseRef.current) {
         throw new Error("Canvas chart belum siap.");
       }
@@ -2421,12 +2662,19 @@ export function StudioWorkspace({
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
 
-  const applySchedulePreset = (mode: "plus1h" | "plus3h" | "tmr12" | "tmr19") => {
+  const applySchedulePreset = (
+    mode: "plus1h" | "plus3h" | "tmr12" | "tmr19" | "sun19"
+  ) => {
     const d = new Date();
     if (mode === "plus1h") {
       d.setHours(d.getHours() + 1, 0, 0, 0);
     } else if (mode === "plus3h") {
       d.setHours(d.getHours() + 3, 0, 0, 0);
+    } else if (mode === "sun19") {
+      const daysUntilSun =
+        d.getDay() === 0 && d.getHours() < 19 ? 0 : 7 - d.getDay() || 7;
+      d.setDate(d.getDate() + daysUntilSun);
+      d.setHours(19, 0, 0, 0);
     } else {
       d.setDate(d.getDate() + 1);
       d.setHours(mode === "tmr12" ? 12 : 19, 0, 0, 0);
@@ -2612,10 +2860,19 @@ export function StudioWorkspace({
                           : { ...prev, template: "release", caption: nextCaption };
                       }
                       if (tpl.id === "chart") {
-                        if (!prev.chartEntries || prev.chartEntries.length === 0) {
-                          void loadTop5ChartData();
+                        if (chartSlides.length === 0) {
+                          void loadTop5ChartData("both", false);
+                          return { ...prev, template: "chart", caption: nextCaption };
                         }
-                        return { ...prev, template: "chart", caption: nextCaption };
+                        const s = chartSlides[activeChartIndex] || chartSlides[0];
+                        return {
+                          ...prev,
+                          template: "chart",
+                          chartTitle: s.chartTitle,
+                          chartSubtitle: s.chartSubtitle,
+                          chartEntries: s.chartEntries,
+                          caption: nextCaption,
+                        };
                       }
                       return { ...prev, template: tpl.id, caption: nextCaption };
                     });
@@ -3949,33 +4206,75 @@ export function StudioWorkspace({
 
             {draft.template === "chart" && (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0C0F0A] px-3 py-2">
-                  <span className="text-[11px] font-medium text-white/75">
-                    Sumber Chart Indonesia
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={loadingTop5Chart}
-                      onClick={() => void loadTop5ChartData("spotify")}
-                      className="inline-flex items-center gap-1.5 rounded-none bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/25 disabled:opacity-50"
-                    >
-                      {loadingTop5Chart ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <RefreshCw className="h-3 w-3" />
-                      )}
-                      Spotify Top 5
-                    </button>
-                    <button
-                      type="button"
-                      disabled={loadingTop5Chart}
-                      onClick={() => void loadTop5ChartData("apple")}
-                      className="inline-flex items-center gap-1.5 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 disabled:opacity-50"
-                    >
-                      Apple Music
-                    </button>
+                <div className="flex flex-col gap-2 bg-[#0C0F0A] px-3 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-medium text-white/75">
+                        Chart Mingguan (2 Slide: Spotify + Apple)
+                      </span>
+                      {chartWeekLabel &&
+                      chartWeekLabel !== getWeeklyChartPeriodLabel() ? (
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                          Data minggu lalu
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={loadingTop5Chart}
+                        onClick={() => void loadTop5ChartData("both", true)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/25 disabled:opacity-50"
+                        title="Tarik ulang Spotify & Apple Music minggu ini"
+                      >
+                        {loadingTop5Chart ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-3 w-3" />
+                        )}
+                        Muat Spotify + Apple
+                      </button>
+                      <button
+                        type="button"
+                        disabled={loadingTop5Chart}
+                        onClick={() => void loadTop5ChartData("spotify", true)}
+                        className="inline-flex cursor-pointer items-center gap-1 bg-white/5 px-2 py-1 text-[11px] font-medium text-white/85 transition hover:bg-white/15 disabled:opacity-50"
+                      >
+                        Spotify
+                      </button>
+                      <button
+                        type="button"
+                        disabled={loadingTop5Chart}
+                        onClick={() => void loadTop5ChartData("apple", true)}
+                        className="inline-flex cursor-pointer items-center gap-1 bg-white/5 px-2 py-1 text-[11px] font-medium text-white/85 transition hover:bg-white/15 disabled:opacity-50"
+                      >
+                        Apple
+                      </button>
+                    </div>
                   </div>
+                  {chartFetchedAt || chartErrors.spotify || chartErrors.apple ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      {chartFetchedAt ? (
+                        <span className="text-white/55">
+                          Diperbarui:{" "}
+                          {new Date(chartFetchedAt).toLocaleString("id-ID", {
+                            weekday: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      {chartErrors.spotify || chartErrors.apple ? (
+                        <span className="text-red-400">
+                          {[chartErrors.spotify, chartErrors.apple]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
@@ -4020,6 +4319,7 @@ export function StudioWorkspace({
                         value={entry.track}
                         onChange={(e) => {
                           const val = e.target.value;
+                          setChartManualEdited(true);
                           setDraft((p) => ({
                             ...p,
                             chartEntries: (p.chartEntries || []).map((it, i) =>
@@ -4035,6 +4335,7 @@ export function StudioWorkspace({
                         value={entry.artist}
                         onChange={(e) => {
                           const val = e.target.value;
+                          setChartManualEdited(true);
                           setDraft((p) => ({
                             ...p,
                             chartEntries: (p.chartEntries || []).map((it, i) =>
@@ -5089,21 +5390,66 @@ export function StudioWorkspace({
                 )}
 
                 {draft.template === "chart" && (
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      if (releaseRef.current) {
-                        downloadCanvasPng(
-                          releaseRef.current,
-                          "nawaknow-top5-chart.png"
-                        );
-                      }
-                    }}
-                    className="h-8 cursor-pointer rounded-none bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20"
-                  >
-                    <Download className="mr-1.5 h-3.5 w-3.5" />
-                    Download PNG
-                  </Button>
+                  <>
+                    {chartSlides.length > 1 && (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          if (releaseRef.current) {
+                            downloadCanvasPng(
+                              releaseRef.current,
+                              `nawaknow-top5-chart-slide-${activeChartIndex + 1}.png`
+                            );
+                          }
+                        }}
+                        title={`Download Slide ${activeChartIndex + 1} saja`}
+                        className="h-8 cursor-pointer rounded-none bg-white/[0.06] px-2.5 text-xs font-medium text-white/85 hover:bg-white/15"
+                      >
+                        <Download className="mr-1.5 h-3.5 w-3.5" />
+                        Download slide ini
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      onClick={async () => {
+                        if (chartSlides.length <= 1) {
+                          if (releaseRef.current) {
+                            downloadCanvasPng(
+                              releaseRef.current,
+                              "nawaknow-top5-chart.png"
+                            );
+                          }
+                          return;
+                        }
+                        for (let i = 0; i < chartSlides.length; i++) {
+                          const c = document.createElement("canvas");
+                          const s = chartSlides[i];
+                          await renderChartSlide(
+                            c,
+                            {
+                              ...draft,
+                              template: "chart",
+                              chartTitle: s.chartTitle,
+                              chartSubtitle: s.chartSubtitle,
+                              chartEntries: s.chartEntries,
+                            },
+                            palette
+                          );
+                          downloadCanvasPng(
+                            c,
+                            `nawaknow-top5-chart-${s.sourceLabel.toLowerCase().replace(/\s+/g, "-")}.png`
+                          );
+                          await new Promise((r) => setTimeout(r, 150));
+                        }
+                      }}
+                      className="h-8 cursor-pointer rounded-none bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20"
+                    >
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      {chartSlides.length > 1
+                        ? `Download semua (${chartSlides.length} PNG)`
+                        : "Download PNG"}
+                    </Button>
+                  </>
                 )}
 
                 {draft.template === "quote" && (
@@ -5707,9 +6053,71 @@ export function StudioWorkspace({
             )}
 
             {draft.template === "chart" && (
-              <FitArtboard width={1080} height={1350}>
-                <canvas ref={releaseRef} className="h-full w-full" />
-              </FitArtboard>
+              chartSlides.length > 1 ? (
+                <div className="flex h-full min-h-0 flex-col gap-4">
+                  <FitArtboard width={1080} height={1350}>
+                    <canvas ref={releaseRef} className="h-full w-full" />
+                  </FitArtboard>
+                  <div className="flex shrink-0 items-center justify-between gap-2 bg-[#11140E] px-3 py-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1">
+                      {chartSlides.map((slide, idx) => {
+                        const active = idx === activeChartIndex;
+                        return (
+                          <button
+                            key={slide.id}
+                            type="button"
+                            onClick={() => handleSelectChartSlide(idx as 0 | 1)}
+                            title={`Slide ${idx + 1} · ${slide.sourceLabel}`}
+                            className={`relative h-20 w-16 shrink-0 cursor-pointer overflow-hidden bg-[#0C0F0A] transition ${
+                              active
+                                ? "ring-2 ring-inset ring-[#B9F005]"
+                                : "ring-1 ring-inset ring-white/15 hover:ring-white/40"
+                            }`}
+                          >
+                            <ChartSlidePreviewThumb
+                              slide={slide}
+                              baseDraft={draft}
+                              palette={palette}
+                            />
+                            <span className="pointer-events-none absolute bottom-1 left-1 bg-black/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              {idx + 1} · {slide.sourceLabel === "Spotify" ? "SP" : "AM"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="text-[11px] font-medium text-white/70">
+                        Slide {activeChartIndex + 1}/{chartSlides.length}
+                      </span>
+                      <div className="inline-flex items-center gap-0.5 bg-[#0C0F0A] p-0.5">
+                        <button
+                          type="button"
+                          disabled={activeChartIndex === 0}
+                          onClick={() => handleSelectChartSlide(0)}
+                          title="Slide sebelumnya (←)"
+                          className="cursor-pointer px-1.5 py-1 text-xs text-white/80 hover:bg-white/10 disabled:opacity-30"
+                        >
+                          ←
+                        </button>
+                        <button
+                          type="button"
+                          disabled={activeChartIndex >= chartSlides.length - 1}
+                          onClick={() => handleSelectChartSlide(1)}
+                          title="Slide berikutnya (→)"
+                          className="cursor-pointer px-1.5 py-1 text-xs text-white/80 hover:bg-white/10 disabled:opacity-30"
+                        >
+                          →
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <FitArtboard width={1080} height={1350}>
+                  <canvas ref={releaseRef} className="h-full w-full" />
+                </FitArtboard>
+              )
             )}
 
             {draft.template === "quote" && (
@@ -5819,9 +6227,35 @@ export function StudioWorkspace({
                             : draft.template === "reels" &&
                                 renderProgress !== null
                               ? "Sedang merender video..."
-                              : !draft.caption.trim()
-                                ? "Isi caption terlebih dahulu"
-                                : null;
+                            : draft.template === "chart" &&
+                                chartSlides.length === 0 &&
+                                !chartManualEdited
+                              ? "Data chart belum dimuat. Klik Muat Spotify + Apple atau edit 5 lagu manual."
+                              : draft.template === "chart" &&
+                                  (chartSlides.length > 0
+                                    ? !chartSlides.every(
+                                        (s) =>
+                                          s.chartEntries.length >= 5 &&
+                                          s.chartEntries
+                                            .slice(0, 5)
+                                            .every(
+                                              (e) =>
+                                                e.track.trim().length > 0 &&
+                                                e.artist.trim().length > 0
+                                            )
+                                      )
+                                    : (draft.chartEntries || []).length < 5 ||
+                                      !(draft.chartEntries || [])
+                                        .slice(0, 5)
+                                        .every(
+                                          (e) =>
+                                            e.track.trim().length > 0 &&
+                                            e.artist.trim().length > 0
+                                        ))
+                                ? "Setiap slide chart harus memiliki 5 lagu lengkap (judul & artis)"
+                                : !draft.caption.trim()
+                                  ? "Isi caption terlebih dahulu"
+                                  : null;
 
               const targetSummaryLabel =
                 targetInstagram && targetFacebook
@@ -5843,9 +6277,11 @@ export function StudioWorkspace({
                   ? `${draft.carouselSlideCount ?? 2} slide`
                   : draft.template === "release" || draft.template === "event"
                     ? `${multiSlides.length} slide`
-                    : draft.template === "reels"
-                      ? "1 video Reels"
-                      : "1 slide";
+                    : draft.template === "chart"
+                      ? `${Math.max(1, chartSlides.length)} slide`
+                      : draft.template === "reels"
+                        ? "1 video Reels"
+                        : "1 slide";
 
               return (
                 <div className="relative mt-2 shrink-0">
@@ -6096,6 +6532,7 @@ export function StudioWorkspace({
                             { id: "plus3h", label: "+3 Jam" },
                             { id: "tmr12", label: "Besok 12:00" },
                             { id: "tmr19", label: "Besok 19:00" },
+                            { id: "sun19", label: "Minggu 19:00" },
                           ] as const
                         ).map((preset) => (
                           <button
