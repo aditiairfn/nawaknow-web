@@ -28,6 +28,42 @@ async function resolveYtDlpBinary(): Promise<string> {
   return "yt-dlp";
 }
 
+async function resolveFfprobeBinary(): Promise<string> {
+  for (const candidate of [
+    "/opt/homebrew/bin/ffprobe",
+    "/usr/local/bin/ffprobe",
+    "/usr/bin/ffprobe",
+  ]) {
+    const exists = await stat(candidate).catch(() => null);
+    if (exists) return candidate;
+  }
+  return "ffprobe";
+}
+
+async function hasAudioStream(filePath: string): Promise<boolean> {
+  try {
+    const ffprobeBin = await resolveFfprobeBinary();
+    const { stdout } = await execFileAsync(
+      ffprobeBin,
+      [
+        "-v",
+        "error",
+        "-select_streams",
+        "a",
+        "-show_entries",
+        "stream=index",
+        "-of",
+        "csv=p=0",
+        filePath,
+      ],
+      { env: getBinaryEnv(), timeout: 10_000 }
+    );
+    return stdout.trim().length > 0;
+  } catch {
+    return true;
+  }
+}
+
 function formatUploaderHandle(
   uploaderId: string,
   uploader: string,
@@ -194,7 +230,7 @@ export async function POST(request: NextRequest) {
       "%(.{uploader_id,uploader,channel,webpage_url,title,description})j",
       "--no-simulate",
       "-f",
-      "bv*[height<=1920][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
+      "bv*[height<=1920][ext=mp4]+ba[ext=m4a]/bv*[height<=1920][ext=mp4]+ba/b[ext=mp4][acodec!=none]/bv*+ba/b",
       "--merge-output-format",
       "mp4",
     ];
@@ -259,6 +295,28 @@ export async function POST(request: NextRequest) {
         { error: "Video gagal disimpan oleh yt-dlp." },
         { status: 500 }
       );
+    }
+
+    if (host.includes("tiktok.com") && !(await hasAudioStream(outPath))) {
+      try {
+        const fallback = await fetchTikTokViaPublicApi(
+          parsed.toString(),
+          outPath
+        );
+        if (fallback) {
+          return NextResponse.json({
+            id,
+            videoUrl: `/api/studio/fetch-video?id=${id}`,
+            uploaderHandle: fallback.uploaderHandle || uploaderHandle,
+            title: fallback.title || (title !== "NA" ? title : ""),
+          });
+        }
+      } catch (fallbackErr) {
+        console.error(
+          "[studio/fetch-video] TikTok audio fallback failed:",
+          fallbackErr
+        );
+      }
     }
 
     return NextResponse.json({

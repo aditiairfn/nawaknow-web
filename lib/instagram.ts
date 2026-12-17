@@ -228,7 +228,7 @@ export async function publishInstagramReel(input: {
     }
   );
 
-  await waitForContainerReady(created.id, accessToken, 90_000);
+  await waitForContainerReady(created.id, accessToken, 240_000);
   const published = await publishContainer(igUserId, created.id, accessToken);
   return { mediaId: published.id, creationId: created.id };
 }

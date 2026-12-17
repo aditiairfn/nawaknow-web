@@ -55,6 +55,8 @@ async function cleanupTempBlobs(urls: string[]) {
   }
 }
 
+export const maxDuration = 300;
+
 export async function POST(request: Request) {
   let dryRun = false;
   try {
@@ -71,7 +73,8 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!isAuthorizedByBearer(request)) {
+  const isCronBearer = isAuthorizedByBearer(request);
+  if (!isCronBearer) {
     const auth = await requireAdmin();
     if ("errorResponse" in auth) return auth.errorResponse;
   }
@@ -245,13 +248,14 @@ function sanitizeUserTags(raw: unknown): InstagramUserTag[] | undefined {
 
     const anySucceeded =
       (targetInstagram && igOk) || (targetFacebook && fbOk);
-    if (!anySucceeded) {
+    if (!anySucceeded || (isCronBearer && !allSucceeded)) {
       return NextResponse.json(
         {
           ok: false,
-          igOk: targetInstagram ? false : undefined,
+          igOk: targetInstagram ? igOk : undefined,
           igError,
-          fbOk: targetFacebook ? false : undefined,
+          fbOk: targetFacebook ? fbOk : undefined,
+          fbPostId,
           fbError,
           error: igError || fbError || "Gagal mempublikasikan.",
         },

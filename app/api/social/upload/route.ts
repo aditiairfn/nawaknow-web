@@ -56,7 +56,7 @@ export async function POST(request: Request) {
             "video/mp4",
             "video/quicktime",
           ],
-          maximumSizeInBytes: 100 * 1024 * 1024, // 100MB max (Reels / Carousel)
+          maximumSizeInBytes: 300 * 1024 * 1024, // 300MB max (IG Reels limit)
           addRandomSuffix: true,
         };
       },

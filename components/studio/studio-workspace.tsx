@@ -2169,6 +2169,7 @@ export function StudioWorkspace({
     return upload(pathname, blob, {
       access: "public",
       handleUploadUrl: "/api/social/upload",
+      multipart: blob.size > 15 * 1024 * 1024,
     });
   };
 
@@ -2543,12 +2544,23 @@ export function StudioWorkspace({
     try {
       const body = await prepareInstagramPublishBody();
       setIgPostStatus("Menyimpan ke antrean SocialQueue...");
+      const rawCaption = typeof body.caption === "string" ? body.caption : "";
+      const firstCaptionLine =
+        rawCaption
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .find(Boolean) || "";
+      const templateTitleMap: Record<StudioTemplate, string> = {
+        carousel: draft.coverHeadline || "",
+        release: draft.releaseLead || "",
+        event: draft.eventTitle || "",
+        chart: firstCaptionLine || "Top 5 Indonesia",
+        quote: draft.quoteText || "",
+        reels: draft.reelsHook || "",
+      };
       const title =
-        draft.coverHeadline ||
-        draft.releaseLead ||
-        draft.eventTitle ||
-        draft.quoteText ||
-        draft.reelsHook ||
+        templateTitleMap[draft.template].trim() ||
+        firstCaptionLine ||
         "Post Studio";
 
       const res = await fetch("/api/social/schedule", {
